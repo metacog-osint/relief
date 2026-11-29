@@ -156,11 +156,9 @@ class BuiltSite(unittest.TestCase):
                 elif leaf.startswith(("amount_", "requirements_", "funding_", "people_", "reports_", "funded_share")):
                     self.assertGreaterEqual(x, 0, f"{iid}{path}")
 
-    @unittest.expectedFailure
     def test_check_refuses_a_non_finite_number(self):
-        """A number GO, HAPI or ReliefWeb sends as NaN or out of float range (ifrc.record takes float("NaN") and
-        1e999 as they come) is written by build as NaN or Infinity, which is not JSON. check should refuse it.
-        Expected to fail until check (or the build's json.dumps) refuses non-finite numbers."""
+        """A non-finite number that reaches a record is written by build as NaN or Infinity, which is not JSON.
+        check refuses it (ifrc.record already reads GO's NaN and infinite amounts as missing)."""
         tmp = Path(tempfile.mkdtemp())
         try:
             for part in ("doctrine", "site_src"):

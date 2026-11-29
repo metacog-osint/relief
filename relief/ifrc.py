@@ -54,6 +54,13 @@ def _day(s: str | None) -> str | None:
     return s[:10] if s else None
 
 
+def _amount(x) -> float:
+    """An amount as GO gives it, as a number. Missing reads as 0, and so does NaN or an infinite value (float()
+    takes "NaN", "Infinity" and 1e999), which is no amount at all and which JSON cannot carry."""
+    v = float(x or 0)
+    return v if math.isfinite(v) else 0.0
+
+
 def is_regional(code: str | None) -> bool:
     """True when IFRC's appeal code carries no country: a regional or global appeal."""
     return bool(code) and not COUNTRY_CODE.match(code.strip().upper())
@@ -82,8 +89,8 @@ def record(a: dict) -> dict | None:
         return None
     ev = a.get("event_details") or {}
     ev_id = a.get("event") or ev.get("id")
-    req = float(a.get("amount_requested") or 0)
-    fund = float(a.get("amount_funded") or 0)
+    req = _amount(a.get("amount_requested"))
+    fund = _amount(a.get("amount_funded"))
     rec = {
         "key": f"ifrc:{a['id']}",
         "lane": "ifrc",

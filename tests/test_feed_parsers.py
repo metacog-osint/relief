@@ -91,6 +91,16 @@ class IfrcReplies(unittest.TestCase):
         self.assertEqual((g["amount_requested_chf"], g["amount_funded_chf"], g["funded_share"]), (1000.5, 250.25, 0.25))
         self.assertEqual(g["emergency_id"], "78")
 
+    def test_non_finite_amounts_read_as_missing(self):
+        for bad in ("NaN", "nan", "Infinity", "-Infinity", "1e999", float("nan"), float("inf")):
+            a = dict(ODD["ifrc_appeals"]["regional_no_sector"], amount_requested=bad, amount_funded=bad)
+            r = ifrc.record(a)
+            self.assertEqual((r["amount_requested_chf"], r["amount_funded_chf"], r["funded_share"]), (0.0, 0.0, None), bad)
+            json.dumps(r, allow_nan=False)
+        a = dict(ODD["ifrc_appeals"]["regional_no_sector"], amount_funded="NaN")
+        r = ifrc.record(a)
+        self.assertEqual((r["amount_requested_chf"], r["amount_funded_chf"], r["funded_share"]), (1000.5, 0.0, 0.0))
+
     def test_emergency_reply(self):
         with self.assertRaises(ValueError):
             ifrc.parse_event(body("ifrc_event_no_countries"))
