@@ -327,6 +327,10 @@ def terms_scan(paths: list[Path], keys: dict | None = None) -> list[str]:
     return errs
 
 
+def _refuse_constant(token: str):
+    raise ValueError(f"{token} is not JSON: every number must be finite")
+
+
 def check_all(root: Path = ROOT) -> list[str]:
     errs = registers.check(root / "doctrine")
     regs = registers.ids(root / "doctrine")
@@ -369,6 +373,11 @@ def check_all(root: Path = ROOT) -> list[str]:
     published = [data / "feed.geojson", data / "snapshot.json"]
     if (data / "ended.geojson").exists():
         published.append(data / "ended.geojson")
+    for path in published:   # strict JSON: NaN and Infinity are not JSON, and a browser's JSON.parse refuses them
+        try:
+            json.loads(path.read_text(encoding="utf-8"), parse_constant=_refuse_constant)
+        except ValueError as exc:
+            errs.append(f"{path.name}: {exc}")
     errs += terms_scan(published)
     return errs
 
