@@ -29,6 +29,23 @@
   function pct(x) { return x === null || x === undefined ? "–" : Math.round(x * 100) + "%"; }
   function link(url, label) { return '<a href="' + esc(url) + '" rel="noopener">' + esc(label) + "</a>"; }
 
+  // How far each row is checked, in plain words, from the row's own lane (as in relief/feed.py): an IFRC appeal,
+  // a WHO notice or an OCHA plan is the publisher's own record (status reported, source grade A2); a ReliefWeb
+  // disaster is ReliefWeb's listing; counts of appeals or posts are Relief's own measurement (status assessed).
+  var CHECKED = {
+    ifrc: ["Official record", "IFRC's own record of its appeal. Feed: status reported, source grade A2; event ladder verified, basis official."],
+    who: ["Official record", "WHO's own notice, published after WHO verified the event. Feed: status reported, source grade A2; event ladder verified, basis official."],
+    hapi: ["Official record", "OCHA's own plan figures (FTS and HPC); funding is what donors and agencies report to OCHA. Status reported, source grade A2; outside the event ladder."],
+    reliefweb: ["Listed by ReliefWeb", "A disaster as ReliefWeb lists it, with its status. Status reported, source grade A2; outside the event ladder."],
+    count: ["Measured", "Relief's own count, set against the place's own past. Status assessed; outside the event ladder."]
+  };
+  function checked(kind) {
+    var c = CHECKED[kind];
+    return '<span class="badge" title="' + esc(c[1]) + '">' + esc(c[0]) + "</span>";
+  }
+  var CHECK_TH = "<th scope='col' title='How far the row is checked: Official record, Listed by ReliefWeb or Measured'>How checked</th>";
+  var CHANCE_TH = "<th scope='col' title='Tail probability: the chance of at least this many at the place&#39;s own past average'>Chance of this many</th>";
+
   var S, NAMES, appeals = [], notices = [], plans = [], disasters = [], filtered = [];
   function cname(c) { return NAMES[c] || c; }
 
@@ -77,11 +94,11 @@
     function hit(pc) { return pc.appeals_last_90_days >= 2 && pc.tail_probability < 0.01; }
     var rows = Object.keys(by).map(function (c) { return [c, by[c]]; })
       .sort(function (x, y) { return x[1].tail_probability - y[1].tail_probability || y[1].appeals_last_90_days - x[1].appeals_last_90_days; });
-    var head = "<thead><tr><th scope='col'>Country</th><th scope='col'>Appeals, last 90 days</th><th scope='col'>Average per 90 days before</th><th scope='col'>Chance of this many</th></tr></thead>";
+    var head = "<thead><tr><th scope='col'>Country</th><th scope='col'>Appeals, last 90 days</th><th scope='col'>Average per 90 days before</th>" + CHANCE_TH + CHECK_TH + "</tr></thead>";
     document.getElementById("unusual").innerHTML = rows.length ? head + "<tbody>" + rows.slice(0, 15).map(function (r) {
       var p = r[1].tail_probability;
       return "<tr><td>" + esc(cname(r[0])) + "</td><td>" + esc(r[1].appeals_last_90_days) + "</td><td>" + esc(r[1].mean_per_90_days.toFixed(2)) +
-        "</td><td>" + (hit(r[1]) ? '<span class="badge badge-warn">unusual, ' : "<span>") + esc(p < 0.001 ? "under 0.1%" : (p * 100).toFixed(1) + "%") + "</span></td></tr>";
+        "</td><td>" + (hit(r[1]) ? '<span class="badge badge-warn">unusual, ' : "<span>") + esc(p < 0.001 ? "under 0.1%" : (p * 100).toFixed(1) + "%") + "</span></td><td>" + checked("count") + "</td></tr>";
     }).join("") + "</tbody>" : "<tbody><tr><td class='muted'>No appeal started in the last 90 days.</td></tr></tbody>";
   }
 
@@ -102,19 +119,19 @@
   }
 
   function whoTable() {
-    var head = "<thead><tr><th scope='col'>Published</th><th scope='col'>Disease</th><th scope='col'>Place</th><th scope='col'>Notices on this country, two years before</th></tr></thead>";
+    var head = "<thead><tr><th scope='col'>Published</th><th scope='col'>Disease</th><th scope='col'>Place</th><th scope='col'>Notices on this country, two years before</th>" + CHECK_TH + "</tr></thead>";
     document.getElementById("who").innerHTML = head + "<tbody>" + notices.map(function (n) {
       var where = (n.countries || []).map(cname).concat(n.regions || []).join(", ") || n.place || "no place stated";
       var prior = n.prior_notices_730_days;
       var pr = prior ? Object.keys(prior).map(function (c) {
         return prior[c] === 0 ? '<span class="badge badge-warn">' + esc(cname(c)) + ": first</span>" : esc(cname(c) + ": " + prior[c]);
       }).join(" ") : '<span class="muted">–</span>';
-      return '<tr id="' + esc(n.id) + '"><td>' + esc(day(n.published_day)) + "</td><td>" + link(n.url, n.disease) + "</td><td>" + esc(where) + "</td><td>" + pr + "</td></tr>";
+      return '<tr id="' + esc(n.id) + '"><td>' + esc(day(n.published_day)) + "</td><td>" + link(n.url, n.disease) + "</td><td>" + esc(where) + "</td><td>" + pr + "</td><td>" + checked("who") + "</td></tr>";
     }).join("") + "</tbody>";
   }
 
   function planTable() {
-    var head = "<thead><tr><th scope='col'>Country</th><th scope='col'>Plan</th><th scope='col'>Required</th><th scope='col'>Funded</th><th scope='col'>Last year's plan funded</th><th scope='col'>People in need</th><th scope='col'>Change on last year's plan</th></tr></thead>";
+    var head = "<thead><tr><th scope='col'>Country</th><th scope='col'>Plan</th><th scope='col'>Required</th><th scope='col'>Funded</th><th scope='col'>Last year's plan funded</th><th scope='col'>People in need</th><th scope='col'>Change on last year's plan</th>" + CHECK_TH + "</tr></thead>";
     document.getElementById("plans").innerHTML = plans.length ? head + "<tbody>" + plans.map(function (p) {
       var n = p.needs, pp = p.prior_year_plan;
       var ch = n && n.people_in_need_change !== null && n.people_in_need_change !== undefined ? n.people_in_need_change : null;
@@ -123,7 +140,7 @@
       return '<tr id="' + esc(p.id) + '"><td>' + esc(cname(p.country)) + "</td><td>" + esc(p.appeal_name || p.appeal_code) +
         ' <span class="muted small">' + esc(p.appeal_type) + "</span></td><td>" + esc(usd(p.requirements_usd)) + "</td><td>" + esc(pct(p.funded_share)) +
         "</td><td>" + esc(pp ? pct(pp.funded_share) : "–") + "</td><td>" + esc(n && n.people_in_need !== null ? num(n.people_in_need) : "–") + "</td><td>" +
-        (ch === null ? '<span class="muted">–</span>' : (hit ? '<span class="badge badge-warn">unusual, ' : "<span>") + esc(change(ch)) + "</span>") + "</td></tr>";
+        (ch === null ? '<span class="muted">–</span>' : (hit ? '<span class="badge badge-warn">unusual, ' : "<span>") + esc(change(ch)) + "</span>") + "</td><td>" + checked("hapi") + "</td></tr>";
     }).join("") + "</tbody>" : "<tbody><tr><td class='muted'>No plan read yet.</td></tr></tbody>";
     // RL-ASM-1's test: UN plans where the IFRC has no current appeal.
     var ifrcCountries = {};
@@ -145,20 +162,20 @@
     function hit(r) { return r && r.reports_last_7_days >= 10 && r.tail_probability < 0.01; }
     function cnt(r) {
       return (hit(r) ? '<span class="badge badge-warn">unusual, ' : "<span>") + esc(r.reports_last_7_days) + "</span>" +
-        ' <span class="muted small">avg ' + esc(r.mean_per_week.toFixed(1)) + "/week</span>";
+        ' <span class="muted small">average ' + esc(r.mean_per_week.toFixed(1)) + " a week</span>";
     }
-    var head = "<thead><tr><th scope='col'>Event date</th><th scope='col'>Type</th><th scope='col'>Countries</th><th scope='col'>GLIDE</th><th scope='col'>Status</th><th scope='col'>Reports, last 7 days</th></tr></thead>";
+    var head = "<thead><tr><th scope='col'>Event date</th><th scope='col'>Type</th><th scope='col'>Countries</th><th scope='col' title='GLIDE number: the shared global id for one disaster'>GLIDE</th><th scope='col'>Status</th><th scope='col' title='Measured: Relief&#39;s own count of the reports ReliefWeb posted'>Reports, last 7 days</th>" + CHECK_TH + "</tr></thead>";
     var list = disasters.slice().sort(function (x, y) { return y.reports.reports_last_7_days - x.reports.reports_last_7_days || (y.event_day || "").localeCompare(x.event_day || ""); });
     document.getElementById("rw").innerHTML = head + "<tbody>" + list.map(function (d) {
       return '<tr id="' + esc(d.id) + '"><td>' + esc(day(d.event_day)) + "</td><td>" + link(d.url, d.hazard || "disaster") + "</td><td>" + esc(where(d.countries)) +
-        '</td><td class="small">' + esc(d.glide || "–") + "</td><td>" + esc(d.status) + "</td><td>" + cnt(d.reports) + "</td></tr>";
+        '</td><td class="small">' + esc(d.glide || "–") + "</td><td>" + esc(d.status) + "</td><td>" + cnt(d.reports) + "</td><td>" + checked("reliefweb") + "</td></tr>";
     }).join("") + "</tbody>";
     var rc = ((S.extra || {}).reliefweb || {}).countries || [];
     rc = rc.slice().sort(function (x, y) { return x.tail_probability - y.tail_probability || y.reports_last_7_days - x.reports_last_7_days; }).filter(function (c) { return c.reports_last_7_days > 0; });
-    var h2 = "<thead><tr><th scope='col'>Country</th><th scope='col'>Reports, last 7 days</th><th scope='col'>Chance of this many</th></tr></thead>";
+    var h2 = "<thead><tr><th scope='col'>Country</th><th scope='col'>Reports, last 7 days</th>" + CHANCE_TH + CHECK_TH + "</tr></thead>";
     document.getElementById("rwc").innerHTML = rc.length ? h2 + "<tbody>" + rc.slice(0, 15).map(function (c) {
       var p = c.tail_probability;
-      return "<tr><td>" + esc(cname(c.country)) + "</td><td>" + cnt(c) + "</td><td>" + esc(p < 0.001 ? "under 0.1%" : (p * 100).toFixed(1) + "%") + "</td></tr>";
+      return "<tr><td>" + esc(cname(c.country)) + "</td><td>" + cnt(c) + "</td><td>" + esc(p < 0.001 ? "under 0.1%" : (p * 100).toFixed(1) + "%") + "</td><td>" + checked("count") + "</td></tr>";
     }).join("") + "</tbody>" : "<tbody><tr><td class='muted'>No counts read yet.</td></tr></tbody>";
   }
 
@@ -176,11 +193,11 @@
   }
 
   function appealTable() {
-    var head = "<thead><tr><th scope='col'>Started</th><th scope='col'>Appeal</th><th scope='col'>Type</th><th scope='col'>Country</th><th scope='col'>Requested</th><th scope='col'>Funded</th><th scope='col'>People</th><th scope='col'>Ends</th></tr></thead>";
+    var head = "<thead><tr><th scope='col'>Started</th><th scope='col'>Appeal</th><th scope='col'>Type</th><th scope='col'>Country</th><th scope='col'>Requested</th><th scope='col'>Funded</th><th scope='col' title='People targeted'>People</th><th scope='col'>Ends</th>" + CHECK_TH + "</tr></thead>";
     document.getElementById("appeals").innerHTML = head + "<tbody>" + filtered.map(function (a) {
       return '<tr id="' + esc(a.id) + '"><td>' + esc(day(a.start_date)) + "</td><td>" + link(a.url, a.name) + ' <span class="muted small">' + esc(a.code) + "</span></td><td>" +
         esc(a.appeal_type) + "</td><td>" + placeCell(a) + "</td><td>" + esc(chf(a.amount_requested_chf)) + "</td><td>" + esc(pct(a.funded_share)) + "</td><td>" +
-        esc(a.people_targeted ? num(a.people_targeted) : "–") + "</td><td>" + esc(day(a.end_date)) + (a.past_end_date ? ' <span class="badge badge-warn">passed</span>' : "") + "</td></tr>";
+        esc(a.people_targeted ? num(a.people_targeted) : "–") + "</td><td>" + esc(day(a.end_date)) + (a.past_end_date ? ' <span class="badge badge-warn" title="IFRC still marks it active">end date passed</span>' : "") + "</td><td>" + checked("ifrc") + "</td></tr>";
     }).join("") + "</tbody>";
     document.getElementById("f-count").textContent = filtered.length + " of " + appeals.length;
   }
