@@ -113,7 +113,7 @@ jobs:
             echo "::error::the full appeal records did not reach the private archive this run; the next run retries"
             touch data/private/appeals-failed
           fi
-          python doctrine/kit/tic.py history site/data/feed.geojson --dir history --ended site/data/ended.geojson --fill-last-change \
+          python doctrine/kit/tic.py history site/data/feed.geojson --dir history --ended site/data/ended.geojson --fill-last-change --log-edits \
             || { echo "::warning::history step failed; this run is missing from history/"; exit 0; }
           git config user.name "relief-bot"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
