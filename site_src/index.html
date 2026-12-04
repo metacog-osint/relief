@@ -34,7 +34,7 @@
     <p class="lede">Each row is the publisher's own record: an IFRC Emergency Appeal or DREF allocation, a UN-coordinated
       plan as OCHA's Financial Tracking Service records it, a disaster ReliefWeb tracks, or a WHO Disease Outbreak News
       notice. An appeal or a plan shows where money was asked for, not every place in need.</p>
-    <p class="small muted caveat">"Unusual" here means unusual against the place's own past, never a warning, and a
+    <p class="small muted caveat">"<a href="https://theintelligence.company/glossary/#unusual" title="Anomaly: unusual against the place's own past (its baseline)">Unusual</a>" here means unusual against the place's own past, never a warning, and a
       count of appeals or reports measures asking and attention, not need. <a href="doctrine/method.md">How Relief reads
       them</a>.</p>
     <details class="terms" id="terms">
@@ -67,9 +67,14 @@
         <dt>RL-IND-1 to RL-IND-4</dt><dd>Relief's four indicators, each explained in its own section: appeals for the
           country (1), a first WHO notice for the country in two years (2), people in need against last year (3), and
           ReliefWeb's reporting on a disaster or country (4).</dd>
+        <dt>How checked</dt><dd>Each row says how far it is checked. <strong>Official record</strong>: the
+          publisher's own record of its own appeal, notice or plan (in the feed, status reported, source grade A2).
+          <strong>Listed by ReliefWeb</strong>: a disaster as ReliefWeb lists it. <strong>Measured</strong>: Relief's
+          own count of appeals or reports, set against the place's own past.</dd>
         <dt>IPC, IOM DTM, ACLED</dt><dd>Sources Relief does not read, for the reasons in the Method tab: food-security
           phases, displacement tracking, and conflict events.</dd>
       </dl>
+      <p class="small">More terms: the <a href="https://theintelligence.company/glossary/">plain-language glossary</a>.</p>
     </details>
     <p class="small muted" id="asof" aria-live="polite">Loading…</p>
     <div class="tiles" id="tiles" aria-live="polite"></div>
@@ -78,11 +83,12 @@
   <div data-tic-tabs>
   <div id="sec-unusual" data-tab-label="Unusual">
   <section class="card" aria-labelledby="un-h">
-    <div class="card-head"><h2 id="un-h">Unusual for the place</h2>
+    <div class="card-head"><h2 id="un-h" title="Unusual for the place (indicator RL-IND-1)">Countries with more IFRC appeals than usual</h2>
       <p class="muted small">Countries with IFRC appeals starting in the last 90 days, ranked by how unlikely that many
-        would be at the country's own rate over the ten years before. The figure is the chance of at least that many
+        would be at the country's own rate over the ten years before (its
+        <a href="https://theintelligence.company/glossary/#baseline" title="Baseline: the place's usual level">baseline</a>). The figure is the chance of at least that many
         appeals in 90 days at the country's past rate. Under 1% with at least 2 appeals is marked unusual (indicator
-        RL-IND-1): a measurement against the place's own past, not a warning.</p></div>
+        RL-IND-1): a <a href="https://theintelligence.company/glossary/#measurement">measurement</a> against the place's own past, not a warning.</p></div>
     <div class="scroll"><table id="unusual"></table></div>
   </section>
 
@@ -121,10 +127,10 @@
   </div>
   <div id="sec-plans" data-tab-label="Plans">
   <section class="card" aria-labelledby="pl-h">
-    <div class="card-head"><h2 id="pl-h">UN-coordinated plans this year: needs and funding</h2>
+    <div class="card-head"><h2 id="pl-h" title="UN-coordinated humanitarian plans: needs and funding (OCHA FTS)">UN aid plans this year: what they ask for and how much is funded</h2>
       <p class="muted small">OCHA's Financial Tracking Service (FTS): each plan or appeal for each country, what it requires
-        and how much funding has been reported against it, in US dollars, largest first. People in need are the
-        intersectoral figure in the country's own plan (OCHA's Humanitarian Programme Cycle), against last year's plan.
+        and how much funding has been reported against it, in US dollars, largest first. People in need are the people
+        needing help of any kind, counted once (<span title="Intersectoral people in need">the intersectoral figure</span>), in the country's own plan (OCHA's Humanitarian Programme Cycle), against last year's plan.
         At least 25% more people in need than last year is marked unusual (indicator RL-IND-3), a measurement against
         the country's own past, not a warning. Plans change scope between years, so a fall can be a narrower plan.
         Read through the HDX Humanitarian API; CC BY-IGO 3.0, shares and changes added by Relief.</p></div>
@@ -140,7 +146,7 @@
         each in the last 7 days against its average per week over the 12 weeks before. At least 10 reports and under a
         1% chance at that average is marked unusual (indicator RL-IND-4). A count of reports measures reporting
         attention, not need. ReliefWeb's terms allow no republishing of its text, so only types, countries, GLIDE
-        numbers, dates, counts and links are shown.</p></div>
+        numbers, dates, counts and links are shown. GLIDE is the shared global id for one disaster.</p></div>
     <div class="scroll"><table id="rw" data-tic-fold data-tic-fold-find></table></div>
     <h3 class="small">Reports by main country, last 7 days, most unusual first</h3>
     <div class="scroll"><table id="rwc"></table></div>
@@ -152,7 +158,8 @@
   <section class="card" id="method" aria-labelledby="me-h">
     <div class="card-head"><h2 id="me-h">Method and licences</h2></div>
     <div class="prose">
-      <p>Measurements and the publishers' own records only: no probability, no warning. Full method:
+      <p>Measurements and the publishers' own records only: no forecast, no warning. The only chances shown say how
+        unusual a count is against the place's own past. Full method:
         <a href="doctrine/method.md">method.md</a>.</p>
       <h3>Sources and their terms</h3>
       <div class="scroll"><table class="plain">
@@ -175,14 +182,16 @@
             Counts, ids, dates and links only: no ReliefWeb names, descriptions or report text. Source: ReliefWeb</td></tr>
         </tbody>
       </table></div>
-      <p class="small">Event ladder: each IFRC appeal or allocation and each WHO notice is the issuer's own report
-        within its own remit, so the feed marks it verified on an official source
-        (<a href="https://github.com/metacog-osint/tic-doctrine/blob/main/docs/event-ladder.md" rel="noopener">lead,
-        confirmed, verified</a>). Plan figures and ReliefWeb's disasters and counts are outside the ladder.</p>
+      <p class="small">How checked: each IFRC appeal or allocation and each WHO notice is the issuer's own report
+        within its own remit, so the page labels it "Official record" and the feed marks it verified on an official
+        source (<a href="https://github.com/metacog-osint/tic-doctrine/blob/main/docs/event-ladder.md" rel="noopener"
+        title="Event ladder">lead, confirmed, verified</a>). OCHA's plan figures are labelled "Official record" too
+        (funding is what donors and agencies report to OCHA), ReliefWeb's disasters "Listed by ReliefWeb", and
+        Relief's own counts "Measured"; these are outside the ladder.</p>
       <p class="small">Not read: IPC food-security phases, held while IPC's own terms (non-commercial, no military use)
         and HDX's public-domain listing disagree; IOM DTM displacement figures (no redistribution); ACLED conflict events
         (ACLED's own terms).</p>
-      <h3>Collection</h3>
+      <h3 title="Collection lanes">When each source was last read</h3>
       <div id="lanes"></div>
     </div>
   </section>
@@ -195,7 +204,8 @@
     affiliated with the IFRC, WHO, OCHA or ReliefWeb.</p>
   <nav class="tic-data" aria-label="Data and downloads"><span class="tic-data-k">Data and downloads</span>
     <a href="data/feed.geojson">Feed (GeoJSON)</a>
-    <a href="https://github.com/metacog-osint/relief">Source code</a></nav>
+    <a href="https://github.com/metacog-osint/relief">Source code</a>
+    <a href="https://theintelligence.company/glossary/">Plain-language glossary</a></nav>
 </footer>
 <script src="tic-tabs.js"></script>
 <script src="tic-fold.js"></script>
