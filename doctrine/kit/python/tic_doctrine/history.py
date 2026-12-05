@@ -124,12 +124,15 @@ def mapped_lane(lane_map: dict):
 
 
 def _content(feature: dict, volatile: tuple = VOLATILE) -> dict:
-    """The item's properties without the fields that change on every run (`volatile`, each source's accessed_at)."""
+    """The item's properties without the fields that change on every run (`volatile`, each source's accessed_at,
+    and checked_at in an item's own `health`, kit 0.6.22)."""
     p = dict((feature or {}).get("properties") or {})
     for k in volatile:
         p.pop(k, None)
     if "sources" in p:
         p["sources"] = [{k: v for k, v in (s or {}).items() if k != "accessed_at"} for s in p.get("sources") or []]
+    if isinstance(p.get("health"), dict):
+        p["health"] = {k: v for k, v in p["health"].items() if k != "checked_at"}
     return p
 
 
