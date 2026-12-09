@@ -4,8 +4,9 @@ One item per IFRC appeal and per WHO outbreak notice: kind "observation", status
 publisher's own report (source grade A2). No probability is stated. Tier is "routine" unless an indicator's
 threshold is met (16 Nov 2026), then "anomaly", a measurement against the place's own past, never a warning:
 
-- RL-IND-1: an appeal that started in the last 90 days, in a country with at least 2 appeals in those 90 days and
-  a Poisson tail probability below 0.01 at that country's rate over the ten years before (`place_context`).
+- RL-IND-1: an appeal that started in the last 90 days, in a country where at least 2 emergencies drew their first
+  appeal in those 90 days and the Poisson tail probability of that many is below 0.01 at the country's rate over
+  the ten years before (`place_context`). An emergency with several appeals counts once (relief-0.5).
 - RL-IND-2: a WHO notice naming a country WHO had not named in the 730 days before (`prior_notices_730_days`).
 - RL-IND-3: a country's UN-coordinated plan whose intersectoral people in need is at least 25% above last year's
   plan for that country (`needs`, from OCHA HPC via HDX HAPI). Since 18 Nov 2026.
@@ -31,8 +32,10 @@ from . import places  # noqa: E402
 PROGRAM = "relief"
 NAME = "Relief"
 SITE = "https://relief.theintelligence.company"  # planned address; no DNS or Pages project yet
-METHOD = "relief-0.4"  # 0.2: RL-IND-1/2 (16 Nov 2026); 0.3: HAPI and ReliefWeb lanes, RL-IND-3/4 (18 Nov);
-#                        0.4: regional and global IFRC appeals placed by their emergency's countries (26 Nov)
+METHOD = "relief-0.5"  # 0.2: RL-IND-1/2 (16 Nov 2026); 0.3: HAPI and ReliefWeb lanes, RL-IND-3/4 (18 Nov);
+#                        0.4: regional and global IFRC appeals placed by their emergency's countries (26 Nov);
+#                        0.5: RL-IND-1 counts emergencies, not appeals; anticipatory allocations tagged; an appeal
+#                        whose GO country is missing or contradicted by its name is placed by its code (9 Dec)
 LANGUAGE_KEY = "https://github.com/metacog-osint/tic-doctrine/blob/main/docs/language-key.md"
 CONTRACT_REV = "2.2"  # feed contract revision 2.2; last_change is filled by the kit's history step
 
@@ -79,7 +82,7 @@ REQUIREMENT = {"ifrc": ["RL-PIR-1", "RL-PIR-2", "RL-EEI-1"], "who": ["RL-PIR-3"]
 
 # Thresholds set 16 Nov 2026.
 IND1_P = 0.01        # RL-IND-1: tail probability strictly below this
-IND1_MIN = 2         # RL-IND-1: at least this many appeals in the window
+IND1_MIN = 2         # RL-IND-1: at least this many emergencies with a first appeal in the window
 RECENT_DAYS = 90     # the window place_context counts (ifrc.RECENT_DAYS)
 IND3_RISE = 0.25     # RL-IND-3: people in need at least 25% above last year's plan (18 Nov 2026)
 IND4_MIN = 10        # RL-IND-4: at least this many reports in 7 days (18 Nov 2026)
@@ -91,9 +94,16 @@ def recent_from(generated: str) -> str:
     return (date.fromisoformat(generated[:10]) - timedelta(days=RECENT_DAYS)).isoformat()
 
 
+def ind1_count(pc: dict) -> int:
+    """The count RL-IND-1 rests on: emergencies with a first appeal in the window. A record kept from a run before
+    relief-0.5 (a lane's last good copy) has only the appeal count its tail probability was worked from."""
+    n = pc.get("emergencies_last_90_days")
+    return pc.get("appeals_last_90_days", 0) if n is None else n
+
+
 def ind1(pc: dict | None, start_date: str | None, window_start: str) -> bool:
     return bool(pc and start_date and start_date >= window_start
-                and pc.get("appeals_last_90_days", 0) >= IND1_MIN
+                and ind1_count(pc) >= IND1_MIN
                 and pc.get("tail_probability") is not None and pc["tail_probability"] < IND1_P)
 
 
@@ -215,6 +225,12 @@ def ifrc_summary(r: dict, generated: str | None = None) -> str:
             r["appeal_type"], f"an appeal ({r['appeal_type']})")
         bits = [f"IFRC launched {kind} for {_name(r['country'])}"
                 + (f" ({r['hazard']})" if r.get("hazard") else "") + f" on {_day_text(r['start_date'])}."]
+        if r.get("country_from_code"):
+            bits.append(f"IFRC's code {r['code']} places it in {_name(r['country'])}; GO "
+                        + (f"records it under {_name(r['recorded_country'])}." if r.get("recorded_country")
+                           else "records no country for it."))
+    if r.get("anticipatory"):
+        bits.append("Its type or name marks an anticipatory allocation, made ahead of a forecast or expected hazard.")
     money = f"{_chf(r['amount_requested_chf'])} requested"
     if r.get("funded_share") is not None:
         money += f", {_chf(r['amount_funded_chf'])} funded ({r['funded_share']:.0%})"
@@ -228,14 +244,30 @@ def ifrc_summary(r: dict, generated: str | None = None) -> str:
         bits.append(f"Status: {r['status']}.")
     pc = r.get("place_context")
     if pc:
-        bits.append(f"{_name(r['country'])} has had {pc['appeals_last_90_days']} IFRC appeal"
-                    f"{'' if pc['appeals_last_90_days'] == 1 else 's'} start in the last 90 days, against an average "
-                    f"of {pc['mean_per_90_days']:.2f} per 90 days over {pc['baseline_window']}.")
+        bits.append(place_text(_name(r["country"]), pc))
         if generated and rule("ifrc", r, generated):
             bits.append(f"Unusual for {_name(r['country'])} (RL-IND-1): at that average, the chance of "
-                        f"{pc['appeals_last_90_days']} or more in 90 days is {_pct(pc['tail_probability'])}, below "
+                        f"{ind1_count(pc)} or more in 90 days is {_pct(pc['tail_probability'])}, below "
                         f"the 1% threshold.")
     return " ".join(bits)
+
+
+def place_text(name: str, pc: dict) -> str:
+    """One sentence on the country's count against its own past. An emergency with several appeals counts once."""
+    n, appeals = pc.get("emergencies_last_90_days"), pc["appeals_last_90_days"]
+    if n is None:  # a record from a run before relief-0.5: appeals were counted
+        return (f"{name} has had {appeals} IFRC appeal{'' if appeals == 1 else 's'} start in the last 90 days, "
+                f"against an average of {pc['mean_per_90_days']:.2f} per 90 days over {pc['baseline_window']}.")
+    notes = []
+    if appeals != n:
+        notes.append(f"{appeals} appeal{'' if appeals == 1 else 's'} in all")
+    ahead = pc.get("anticipatory_last_90_days") or 0
+    if ahead:
+        notes.append(f"{ahead} of them with only anticipatory allocations so far" if n > 1 else
+                     "with only anticipatory allocations so far")
+    return (f"{name} has had {n} emergenc{'y' if n == 1 else 'ies'} draw a first IFRC appeal in the last 90 days"
+            + (f" ({'; '.join(notes)})" if notes else "") + f", against an average of {pc['mean_per_90_days']:.2f} "
+            f"per 90 days over {pc['baseline_window']}.")
 
 
 def who_summary(r: dict) -> str:
@@ -393,8 +425,11 @@ def signal(lane: str, r: dict, hit: dict) -> dict:
     share of the subject's baseline readings, which these counts do not have."""
     if hit["indicator"] == "RL-IND-1":
         pc = r["place_context"]
-        return {"name": "ifrc_appeals_started_90d", "value": pc["appeals_last_90_days"], "unit": "appeals",
-                "expected": pc["mean_per_90_days"], "tail": "high"}
+        if pc.get("emergencies_last_90_days") is None:  # a record from a run before relief-0.5
+            return {"name": "ifrc_appeals_started_90d", "value": pc["appeals_last_90_days"], "unit": "appeals",
+                    "expected": pc["mean_per_90_days"], "tail": "high"}
+        return {"name": "ifrc_emergencies_first_appeal_90d", "value": pc["emergencies_last_90_days"],
+                "unit": "emergencies", "expected": pc["mean_per_90_days"], "tail": "high"}
     if hit["indicator"] == "RL-IND-2":
         return {"name": "who_notices_naming_country_prior_730d", "value": 0, "unit": "notices", "tail": "low"}
     if hit["indicator"] == "RL-IND-3":
@@ -441,6 +476,10 @@ def feature(r: dict, generated: str) -> dict:
                      "emergency_id", "emergency_name", "ifrc_severity", "region")},
                  "place_context": r.get("place_context")}
         props["appeal"]["regional"] = bool(r.get("regional"))
+        props["appeal"]["anticipatory"] = bool(r.get("anticipatory"))
+        if r.get("country_from_code"):
+            props["appeal"]["country_from_code"] = True
+            props["appeal"]["recorded_country"] = r.get("recorded_country")   # GO's country field, or None
         if r.get("regional"):
             props["appeal"]["recorded_country"] = r["country"]   # GO's country field, as given
             props["appeal"]["office"] = r.get("office")

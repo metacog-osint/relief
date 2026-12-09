@@ -6,9 +6,9 @@
   "indicators": [
     {
       "id": "RL-IND-1",
-      "text": "A country has more IFRC appeals starting in the last 90 days than its own ten-year rate makes likely.",
-      "series": "ifrc_appeals_per_country_90d",
-      "rule": "set 16 Nov 2026: an appeal that started in the last 90 days, in a country whose count in those 90 days is at least 2 and whose Poisson tail probability of at least that count, at the country's mean per 90 days over the ten years before the window, is below 0.01",
+      "text": "A country has more emergencies drawing a first IFRC appeal in the last 90 days than its own ten-year rate makes likely.",
+      "series": "ifrc_emergencies_per_country_90d",
+      "rule": "set 16 Nov 2026: an appeal that started in the last 90 days, in a country whose count in those 90 days is at least 2 and whose Poisson tail probability of at least that count, at the country's mean per 90 days over the ten years before the window, is below 0.01. Since relief-0.5 (9 Dec 2026) the count is of emergencies (GO's emergency record, counted once at its first appeal in the country; an appeal with no emergency record counts as its own), not of appeals; the thresholds are unchanged",
       "gentry": {
         "predictive": false,
         "diagnostic": true,

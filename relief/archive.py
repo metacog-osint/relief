@@ -26,8 +26,9 @@ import json
 from datetime import datetime
 from pathlib import Path
 
-# Fields that are derived from today's date or from other records, not seen at the source.
-DERIVED = ("past_end_date", "place_context", "prior_notices_730_days", "prior_year_plan")
+# Fields that are derived from today's date, from other records, or by Relief from the record's own fields
+# (`anticipatory`, read from the appeal's type and name), not seen at the source.
+DERIVED = ("past_end_date", "place_context", "prior_notices_730_days", "prior_year_plan", "anticipatory")
 
 
 def content(rec: dict) -> dict:

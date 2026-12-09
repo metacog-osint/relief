@@ -57,6 +57,10 @@
   // them; GO's own country for it is where it is recorded, shown as such and never as the place it serves.
   function places(a) { return a.regional ? (a.countries || []) : [a.country]; }
   function placeCell(a) {
+    if (a.country_from_code) {
+      return esc(cname(a.country)) + ' <span class="muted small">' +
+        esc(a.recorded_country ? "from its code; recorded under " + cname(a.recorded_country) : "from its code; no country recorded") + "</span>";
+    }
     if (!a.regional) { return esc(cname(a.country)); }
     var ccs = places(a).map(cname);
     return esc("Multi-country: " + (ccs.length ? ccs.join(", ") : "no country listed")) +
@@ -87,17 +91,23 @@
     var by = {};
     appeals.forEach(function (a) {
       var pc = a.place_context;
-      if (!pc || !pc.appeals_last_90_days) { return; }
+      if (!pc || !count(pc)) { return; }
       by[a.country] = pc;
     });
-    // Relief's threshold (RL-IND-1, 16 Nov 2026), as in relief/feed.py: under 1% with at least 2 appeals.
-    function hit(pc) { return pc.appeals_last_90_days >= 2 && pc.tail_probability < 0.01; }
+    // The count RL-IND-1 rests on, as in relief/feed.py ind1_count: emergencies with a first appeal in the window
+    // (a copy kept from before relief-0.5 has only the appeal count).
+    function count(pc) { return pc.emergencies_last_90_days === undefined ? pc.appeals_last_90_days : pc.emergencies_last_90_days; }
+    // Relief's threshold (RL-IND-1, 16 Nov 2026), as in relief/feed.py: under 1% with at least 2 emergencies.
+    function hit(pc) { return count(pc) >= 2 && pc.tail_probability < 0.01; }
     var rows = Object.keys(by).map(function (c) { return [c, by[c]]; })
-      .sort(function (x, y) { return x[1].tail_probability - y[1].tail_probability || y[1].appeals_last_90_days - x[1].appeals_last_90_days; });
-    var head = "<thead><tr><th scope='col'>Country</th><th scope='col'>Appeals, last 90 days</th><th scope='col'>Average per 90 days before</th>" + CHANCE_TH + CHECK_TH + "</tr></thead>";
+      .sort(function (x, y) { return x[1].tail_probability - y[1].tail_probability || count(y[1]) - count(x[1]); });
+    var head = "<thead><tr><th scope='col'>Country</th><th scope='col' title='Emergencies that drew their first IFRC appeal in the last 90 days; one emergency with several appeals counts once'>Emergencies, last 90 days</th>" +
+      "<th scope='col'>Appeals for them</th><th scope='col' title='Emergencies with only anticipatory allocations so far: early action, imminent, readiness'>Ahead of a hazard</th>" +
+      "<th scope='col'>Average per 90 days before</th>" + CHANCE_TH + CHECK_TH + "</tr></thead>";
     document.getElementById("unusual").innerHTML = rows.length ? head + "<tbody>" + rows.slice(0, 15).map(function (r) {
       var p = r[1].tail_probability;
-      return "<tr><td>" + esc(cname(r[0])) + "</td><td>" + esc(r[1].appeals_last_90_days) + "</td><td>" + esc(r[1].mean_per_90_days.toFixed(2)) +
+      return "<tr><td>" + esc(cname(r[0])) + "</td><td>" + esc(count(r[1])) + "</td><td>" + esc(r[1].appeals_last_90_days) + "</td><td>" +
+        esc(r[1].anticipatory_last_90_days === undefined ? "–" : r[1].anticipatory_last_90_days) + "</td><td>" + esc(r[1].mean_per_90_days.toFixed(2)) +
         "</td><td>" + (hit(r[1]) ? '<span class="badge badge-warn">unusual, ' : "<span>") + esc(p < 0.001 ? "under 0.1%" : (p * 100).toFixed(1) + "%") + "</span></td><td>" + checked("count") + "</td></tr>";
     }).join("") + "</tbody>" : "<tbody><tr><td class='muted'>No appeal started in the last 90 days.</td></tr></tbody>";
   }
@@ -196,7 +206,7 @@
     var head = "<thead><tr><th scope='col'>Started</th><th scope='col'>Appeal</th><th scope='col'>Type</th><th scope='col'>Country</th><th scope='col'>Requested</th><th scope='col'>Funded</th><th scope='col' title='People targeted'>People</th><th scope='col'>Ends</th>" + CHECK_TH + "</tr></thead>";
     document.getElementById("appeals").innerHTML = head + "<tbody>" + filtered.map(function (a) {
       return '<tr id="' + esc(a.id) + '"><td>' + esc(day(a.start_date)) + "</td><td>" + link(a.url, a.name) + ' <span class="muted small">' + esc(a.code) + "</span></td><td>" +
-        esc(a.appeal_type) + "</td><td>" + placeCell(a) + "</td><td>" + esc(chf(a.amount_requested_chf)) + "</td><td>" + esc(pct(a.funded_share)) + "</td><td>" +
+        esc(a.appeal_type) + (a.anticipatory ? ' <span class="badge" title="Made ahead of a forecast or expected hazard, read from IFRC&#39;s appeal type and name">anticipatory</span>' : "") + "</td><td>" + placeCell(a) + "</td><td>" + esc(chf(a.amount_requested_chf)) + "</td><td>" + esc(pct(a.funded_share)) + "</td><td>" +
         esc(a.people_targeted ? num(a.people_targeted) : "–") + "</td><td>" + esc(day(a.end_date)) + (a.past_end_date ? ' <span class="badge badge-warn" title="IFRC still marks it active">end date passed</span>' : "") + "</td><td>" + checked("ifrc") + "</td></tr>";
     }).join("") + "</tbody>";
     document.getElementById("f-count").textContent = filtered.length + " of " + appeals.length;
