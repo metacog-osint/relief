@@ -261,9 +261,14 @@ class CommittedHistory(unittest.TestCase):
                 x, where = strict(s), f"{p.relative_to(HIST).as_posix()}:{i}"
                 n += 1
                 self.assertEqual((x["format"], x["program"]), ("tic-history/1", "relief"), where)
-                self.assertIn(x["change"], ("new", "changed", "ended"), where)
+                self.assertIn(x["change"], ("new", "changed", "edited", "ended"), where)
                 self.assertTrue(is_stamp(x["at"]), where)
-                self.assertEqual(x["id"], x["item"]["properties"]["id"], where)
+                if x["change"] == "edited":
+                    # An edit line carries only what changed, not the full item (kit history-log doc).
+                    self.assertNotIn("item", x, where)
+                    self.assertTrue(x.get("fields") or x.get("removed") or x.get("geometry"), where)
+                else:
+                    self.assertEqual(x["id"], x["item"]["properties"]["id"], where)
                 self.assertIn(x["lane"], LANE_IDS, where)
         self.assertGreater(n, 0)
 

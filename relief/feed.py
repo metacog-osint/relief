@@ -34,7 +34,7 @@ SITE = "https://relief.theintelligence.company"  # planned address; no DNS or Pa
 METHOD = "relief-0.4"  # 0.2: RL-IND-1/2 (16 Nov 2026); 0.3: HAPI and ReliefWeb lanes, RL-IND-3/4 (18 Nov);
 #                        0.4: regional and global IFRC appeals placed by their emergency's countries (26 Nov)
 LANGUAGE_KEY = "https://github.com/metacog-osint/tic-doctrine/blob/main/docs/language-key.md"
-CONTRACT_REV = "2.1"  # feed contract revision 2.1; last_change is filled by the kit's history step
+CONTRACT_REV = "2.2"  # feed contract revision 2.2; last_change is filled by the kit's history step
 
 SOURCES = {
     "ifrc": {"id": "ifrc-go-appeals", "publisher": "International Federation of Red Cross and Red Crescent "

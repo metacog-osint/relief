@@ -340,7 +340,7 @@ class Pipeline(unittest.TestCase):
         dis["reports"] = reliefweb.attention(30, 12)
         cli.build_site(self.tmp, snapshot=snap)
         doc = json.loads((self.tmp / "site" / "data" / "feed.geojson").read_text(encoding="utf-8"))
-        self.assertEqual(doc["contract_rev"], "2.1")
+        self.assertEqual(doc["contract_rev"], "2.2")
         self.assertEqual(doc["kit"], feed.KIT_VERSION)
         regs = registers.ids(self.tmp / "doctrine")
         for f in doc["features"]:
