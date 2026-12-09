@@ -499,6 +499,114 @@ class GhStoreTests(unittest.TestCase):
         self.assertTrue(all("--clobber" not in c for c in calls))
         self.assertIn("metacog-osint/tic-archive", calls[-1])
 
+    def flaky(self, fail: dict, calls: list):
+        """A runner whose calls fail `fail[kind]` times with that kind's message before they succeed. The kind is
+        "list", "lookup", "assets", "create", "upload" or "download"."""
+        left = dict(fail)
+
+        def runner(args):
+            kind = ("assets" if args[0] == "api" and "/assets" in args[-3] else
+                    "lookup" if args[0] == "api" and "/releases/tags/" in args[1] else
+                    "list" if args[0] == "api" else args[1])
+            calls.append(kind)
+            n, msg = left.get(kind, (0, ""))
+            if n:
+                left[kind] = (n - 1, msg)
+                raise ta.ArchiveError(f"gh {args[0]} {args[1]} failed: {msg}")
+            return {"list": "relief-appeals-2026-12\n", "lookup": "99\n", "assets": "12 a.tar.gz\n"}.get(kind, "")
+        return runner
+
+    def test_a_read_is_tried_again_on_a_github_5xx(self):
+        waits = []
+        sleep, ta.time.sleep = ta.time.sleep, waits.append
+        try:
+            calls = []
+            s = ta.GhStore("metacog-osint/tic-archive", self.flaky(
+                {"list": (2, "gh: Bad Gateway (HTTP 502)"), "assets": (1, "HTTP 503: Service Unavailable")}, calls))
+            self.assertEqual(s.tags("relief-"), ["relief-appeals-2026-12"])   # the releases list
+            self.assertEqual(s.assets("relief-appeals-2026-12"), {"a.tar.gz": 12})
+            self.assertEqual(calls, ["list"] * 3 + ["lookup", "assets", "assets"])
+            self.assertEqual(waits, [*ta.RETRY_WAITS, ta.RETRY_WAITS[0]])
+            # a 5xx every time is raised after the last try, and the waits are not endless
+            del calls[:], waits[:]
+            s = ta.GhStore("x/y", self.flaky({"list": (9, "gh: Bad Gateway (HTTP 502)")}, calls))
+            with self.assertRaisesRegex(ta.ArchiveError, "HTTP 502"):
+                s.tags("relief-")
+            self.assertEqual((len(calls), waits), (1 + len(ta.RETRY_WAITS), list(ta.RETRY_WAITS)))
+            # anything that is not a 5xx is raised at once: a wrong token or a missing release is not transient
+            for msg in ("gh: Not Found (HTTP 404)", "HTTP 401: Bad credentials", "HTTP 403: rate limit exceeded",
+                        "could not resolve host"):
+                del calls[:], waits[:]
+                s = ta.GhStore("x/y", self.flaky({"list": (1, msg)}, calls))
+                with self.assertRaises(ta.ArchiveError):
+                    s.tags("relief-")
+                self.assertEqual((calls, waits), (["list"], []), msg)
+        finally:
+            ta.time.sleep = sleep
+
+    def test_a_download_is_tried_again_without_its_partial_file(self):
+        waits = []
+        sleep, ta.time.sleep = ta.time.sleep, waits.append
+        try:
+            with tempfile.TemporaryDirectory() as td:
+                part = Path(td) / "a.tar.gz"
+                seen = []
+
+                def runner(args):
+                    seen.append(part.exists())
+                    if len(seen) == 1:
+                        part.write_bytes(b"half")
+                        raise ta.ArchiveError("gh release download failed: HTTP 502")
+                    part.write_bytes(b"whole")
+                    return ""
+
+                got = ta.GhStore("x/y", runner).download("t", "a.tar.gz", Path(td))
+                self.assertEqual((got.read_bytes(), seen, waits), (b"whole", [False, False], [ta.RETRY_WAITS[0]]))
+        finally:
+            ta.time.sleep = sleep
+
+    def test_a_5xx_status_survives_the_trim_of_a_long_error(self):
+        class Done:
+            returncode, stdout = 1, ""
+            stderr = "<html>" + "x" * 900 + "</html>\ngh: Bad Gateway (HTTP 502)"
+        run, ta.subprocess.run = ta.subprocess.run, lambda *a, **k: Done()
+        try:
+            with self.assertRaises(ta.ArchiveError) as cm:
+                ta.GhStore._run(["api", "repos/x/y/releases"])  # noqa: SLF001
+        finally:
+            ta.subprocess.run = run
+        self.assertLess(len(str(cm.exception)), 480)
+        self.assertTrue(ta.TRANSIENT.search(str(cm.exception)))
+
+    def test_an_upload_is_never_repeated_by_the_store(self):
+        # A repeated upload would meet "asset already exists" (no --clobber); Archive._upload_checked decides what
+        # is still missing and tries those again itself.
+        calls = []
+        s = ta.GhStore("x/y", self.flaky({"upload": (1, "HTTP 502")}, calls))
+        with self.assertRaises(ta.ArchiveError):
+            s.upload("t", [Path("x.tar.gz")])
+        self.assertEqual(calls, ["upload"])
+
+    def test_create_survives_a_5xx_and_a_lost_race(self):
+        waits = []
+        sleep, ta.time.sleep = ta.time.sleep, waits.append
+        try:
+            calls = []
+            s = ta.GhStore("x/y", self.flaky({"create": (1, "HTTP 502")}, calls))
+            s.create("relief-state-2027-01")            # 5xx, the release is not there, so it is made again
+            self.assertEqual((calls, waits), (["create", "list", "create"], [ta.RETRY_WAITS[0]]))
+            del calls[:], waits[:]
+            s = ta.GhStore("x/y", self.flaky({"create": (1, "HTTP 422: already_exists")}, calls))
+            s.create("relief-appeals-2026-12")          # another run made it first
+            self.assertEqual((calls, waits), (["create", "list"], []))
+            del calls[:]
+            s = ta.GhStore("x/y", self.flaky({"create": (1, "HTTP 403: forbidden")}, calls))
+            with self.assertRaises(ta.ArchiveError):
+                s.create("relief-state-2027-01")
+            self.assertEqual((calls, waits), (["create", "list"], []))
+        finally:
+            ta.time.sleep = sleep
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -54,6 +54,10 @@ ASSET_MARGIN = 10           # roll over before the limit
 MAX_TAR_INPUT = 1_500_000_000   # bytes of input per tar; GitHub's asset limit is 2 GiB
 NAME_RE = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 SCHEMA = "tic-archive-snapshot-1"
+# GitHub answers a read with a 5xx now and then with nothing wrong here (a 502 on the releases list failed a whole
+# run). A read that fails that way is tried again after each of these waits, in seconds.
+TRANSIENT = re.compile(r"HTTP 5\d\d")
+RETRY_WAITS = (5, 20)
 
 
 class ArchiveError(RuntimeError):
@@ -124,18 +128,39 @@ class GhStore:
     def _run(args: list[str]) -> str:
         r = subprocess.run(["gh", *args], capture_output=True, text=True, encoding="utf-8", errors="replace")
         if r.returncode != 0:
-            # gh's stderr carries no secrets (it never echoes the token); trim it anyway.
-            raise ArchiveError(f"gh {args[0]} {args[1] if len(args) > 1 else ''} failed: {r.stderr.strip()[:400]}")
+            # gh's stderr carries no secrets (it never echoes the token); trim it anyway, keeping a 5xx status
+            # that the trim would cut off, because read() decides on it.
+            msg = r.stderr.strip()
+            m = TRANSIENT.search(msg)
+            status = f" [{m.group(0)}]" if m and not TRANSIENT.search(msg[:400]) else ""
+            raise ArchiveError(f"gh {args[0]} {args[1] if len(args) > 1 else ''} failed: {msg[:400]}{status}")
         return r.stdout
 
+    def read(self, args: list[str], before_retry=None) -> str:
+        """A call that changes nothing on GitHub (a list, a lookup, a download), tried again when GitHub answers
+        with a 5xx: up to len(RETRY_WAITS) more times. Any other failure, and the last 5xx, is raised as it is.
+        `before_retry` runs before each new try (a download removes its partial file)."""
+        for wait in (*RETRY_WAITS, None):
+            try:
+                return self.run(args)
+            except ArchiveError as e:
+                m = TRANSIENT.search(str(e))
+                if wait is None or not m:
+                    raise
+                log(f"gh {args[0]}: GitHub answered {m.group(0)}; trying again in {wait} s")
+                if before_retry:
+                    before_retry()
+                time.sleep(wait)
+        raise AssertionError("unreachable")
+
     def tags(self, prefix: str) -> list[str]:
-        out = self.run(["api", "--paginate", f"repos/{self.repo}/releases?per_page=100", "--jq", ".[].tag_name"])
+        out = self.read(["api", "--paginate", f"repos/{self.repo}/releases?per_page=100", "--jq", ".[].tag_name"])
         return sorted(t for t in out.split() if t.startswith(prefix))
 
     def assets(self, tag: str) -> dict[str, int]:
-        rid = self.run(["api", f"repos/{self.repo}/releases/tags/{tag}", "--jq", ".id"]).strip()
-        out = self.run(["api", "--paginate", f"repos/{self.repo}/releases/{rid}/assets?per_page=100",
-                        "--jq", '.[] | "\\(.size) \\(.name)"'])
+        rid = self.read(["api", f"repos/{self.repo}/releases/tags/{tag}", "--jq", ".id"]).strip()
+        out = self.read(["api", "--paginate", f"repos/{self.repo}/releases/{rid}/assets?per_page=100",
+                         "--jq", '.[] | "\\(.size) \\(.name)"'])
         found = {}
         for line in out.splitlines():
             if line.strip():
@@ -144,20 +169,29 @@ class GhStore:
         return found
 
     def create(self, tag: str) -> None:
-        try:
-            self.run(["release", "create", tag, "-R", self.repo, "--title", tag, "--latest=false", "--notes",
-                      "TIC private archive (tools/tic_archive.py). Licence-restricted: never redistribute."])
-        except ArchiveError:
-            # Two runs may race to create the same month's release; if it exists now, carry on.
-            if tag not in self.tags(tag):
-                raise
+        for wait in (*RETRY_WAITS, None):
+            try:
+                self.run(["release", "create", tag, "-R", self.repo, "--title", tag, "--latest=false", "--notes",
+                          "TIC private archive (tools/tic_archive.py). Licence-restricted: never redistribute."])
+                return
+            except ArchiveError as e:
+                # Two runs may race to create the same month's release, and a 5xx may hide a release that was
+                # made: if it exists now, carry on. Otherwise a 5xx is tried again, and anything else is raised.
+                if tag in self.tags(tag):
+                    return
+                if wait is None or not TRANSIENT.search(str(e)):
+                    raise
+                log(f"gh release create: GitHub answered a 5xx; trying again in {wait} s")
+                time.sleep(wait)
 
     def upload(self, tag: str, paths: list[Path]) -> None:
         self.run(["release", "upload", tag, "-R", self.repo, *[str(p) for p in paths]])
 
     def download(self, tag: str, name: str, dest_dir: Path) -> Path:
-        self.run(["release", "download", tag, "-R", self.repo, "-p", name, "-D", str(dest_dir)])
-        return Path(dest_dir) / name
+        got = Path(dest_dir) / name
+        self.read(["release", "download", tag, "-R", self.repo, "-p", name, "-D", str(dest_dir)],
+                  before_retry=lambda: got.unlink(missing_ok=True))
+        return got
 
 
 class DirStore:
