@@ -3,7 +3,7 @@
 Part of The Intelligence Company's suite of public monitoring programs. It reads four publishers' own records:
 
 - **IFRC appeals** (IFRC GO): Emergency Appeals and DREF allocations, with how much is funded and how unusual
-  each country's count of new appeals is against its own ten-year record.
+  each country's count of emergencies newly under appeal is against its own ten-year record.
 - **WHO Disease Outbreak News**: the notices WHO published in the last 12 months, with the disease and place read
   from WHO's title and a link to the notice.
 - **UN-coordinated plans** (OCHA FTS and OCHA's Humanitarian Programme Cycle, through the HDX Humanitarian API):

@@ -1,4 +1,4 @@
-# Method: Relief, relief-0.4
+# Method: Relief, relief-0.5
 
 ## What it measures
 Four publishers' own records, read each run from their public APIs (the last two with a key):
@@ -15,6 +15,16 @@ Four publishers' own records, read each run from their public APIs (the last two
   read per regional appeal), with the office GO names. When one of those reads fails, the other appeals are still
   published from this run: that appeal keeps the countries last read for its emergency, or, with none read
   before, is published with no country and says the emergency record could not be read.
+  **Country from the code.** GO's country field is now and then wrong or empty on a country appeal: MDRMG024,
+  "Madagascar - Floods sEAP", is recorded under Mauritius, and a few appeals sit under GO's placeholder "IFRC",
+  which has no country code. The country part of the appeal's code then places it: always when GO gives no
+  country, and when GO gives another country only if IFRC's own name for the appeal names the code's country and
+  not GO's (a national society working abroad keeps GO's country). The item says so and keeps GO's country as
+  `appeal.recorded_country`, with `appeal.country_from_code`.
+  **Anticipatory allocations.** Some allocations are made ahead of a forecast or expected hazard: Early Action
+  Protocols (EAP, sEAP), "imminent" DREFs, readiness and preparedness allocations. Relief reads this from GO's
+  appeal type and IFRC's name for the appeal and marks the item `appeal.anticipatory`. It is Relief's reading of
+  the name, not a field IFRC publishes.
 - **WHO outbreak notices** (Disease Outbreak News). Every notice WHO published in the last 365 days: the disease
   and place read from WHO's title, the countries and WHO regions named, the date and a link.
 
@@ -35,13 +45,20 @@ judgment, a probability or a warning. An item is tier anomaly when it meets RL-I
 for that place against its own past, still a measurement.
 
 ## How unusual for this place
-- **Appeals.** For each country, the number of IFRC appeals that started in the last 90 days, against that
-  country's own average per 90 days over the ten years before the window (`place_context`). The window's own
-  appeals never count toward the baseline, and regional and global appeals count toward no country's.
-  They have no `place_context`, so RL-IND-1 does not apply to them. The Poisson tail probability of at least that many is published with
-  it. **RL-IND-1** (set 16 Nov 2026): an appeal that started in the last 90 days is tier anomaly when its
-  country has at least 2 appeals in those 90 days and the tail probability is below 0.01. Older appeals in the
-  same country stay routine: the count is about what started recently.
+- **Appeals.** For each country, the number of emergencies that drew their first IFRC appeal in the last 90 days,
+  against that country's own average per 90 days over the ten years before the window (`place_context`). One
+  emergency often draws several appeals (a DREF allocation, then an Emergency Appeal; an "imminent" allocation,
+  then an Early Action Protocol), and GO ties them to one emergency record, so an emergency counts once, at the
+  start of its first appeal in that country; an appeal GO ties to no emergency counts as its own. The plain
+  number of appeals is published beside it, with how many of the window's emergencies have only anticipatory
+  allocations so far. The window's own emergencies never count toward the baseline, and regional and global
+  appeals count toward no country's. They have no `place_context`, so RL-IND-1 does not apply to them. The
+  Poisson tail probability of at least that many is published with it. **RL-IND-1** (set 16 Nov 2026; counted in
+  emergencies since relief-0.5): an appeal that started in the last 90 days is tier anomaly when its country has
+  at least 2 such emergencies in those 90 days and the tail probability is below 0.01. Older appeals in the same
+  country stay routine: the count is about what started recently. Anticipatory allocations were rare in the
+  early years of the ten-year baseline, so a country where they have grown can look busier than its past for
+  that reason alone; the count of them is shown so a reader can allow for it.
 - **Outbreak notices.** For each country a notice names, how many earlier WHO notices named it in the two years
   before (`prior_notices_730_days`). **RL-IND-2** (set 16 Nov 2026): a notice naming a country with no WHO
   notice in the two years before is tier anomaly. It is left unset when WHO's read does not reach back the whole
@@ -127,6 +144,13 @@ forbid redistribution).
   (`appeal.regional`), placed in their GO emergency's countries instead of the country GO records them under
   (kept as `appeal.recorded_country`, with `appeal.office`), and left out of every country's appeal baseline.
   The history index marks their new lines `regional`; earlier lines are unchanged.
+- relief-0.5 (9 Dec 2026): RL-IND-1 counts emergencies, not appeals: two appeals for one GO emergency count
+  once, in the window and in the baseline (Kenya's four appeals in 90 days were three emergencies, which is not
+  below the 1% threshold; the thresholds are unchanged). `place_context` gains `emergencies_last_90_days`,
+  `emergencies_in_baseline` and `anticipatory_last_90_days`, and its mean and tail probability are of
+  emergencies; the appeal counts stay. Anticipatory allocations are marked (`appeal.anticipatory`). An appeal
+  whose GO country is empty, or contradicted by its code and name, is placed by its code
+  (`appeal.country_from_code`, `appeal.recorded_country`).
 - relief-0.3 (18 Nov 2026): HDX HAPI lane (OCHA FTS plans and funding, OCHA HPC people in need) and ReliefWeb lane
   (current disasters, report counts); RL-IND-3 (people in need at least 25% above last year's plan) and RL-IND-4
   (at least 10 ReliefWeb reports in 7 days, p < 0.01 at the own 12-week mean).

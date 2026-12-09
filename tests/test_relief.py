@@ -131,6 +131,94 @@ class Baseline(unittest.TestCase):
         ctx = ifrc.place_context(hist, today)["XX"]
         self.assertEqual(ctx["appeals_last_90_days"], 2)
         self.assertEqual(ctx["appeals_in_baseline"], 1)
+        self.assertEqual((ctx["emergencies_last_90_days"], ctx["emergencies_in_baseline"]), (2, 1))
+
+    @staticmethod
+    def kenya(today: date, second_flood_emergency: str) -> list[dict]:
+        """Kenya's record on 9 Dec 2026 in outline: 29 emergencies in the ten-year baseline and four appeals in the
+        last 90 days, two of them for the floods (an "imminent" allocation, then an Early Action Protocol)."""
+        old = [{"country": "KE", "appeal_id": str(i), "emergency_id": str(1000 + i),
+                "start_date": date(2017 + i % 9, 1 + i % 12, 15).isoformat()} for i in range(29)]
+        new = [("73", "8072", "2026-09-14", False), ("74", "8177", "2026-10-27", True),
+               ("75", "8129", "2026-10-29", False), ("76", second_flood_emergency, "2026-12-01", True)]
+        return old + [{"country": "KE", "appeal_id": a, "emergency_id": e, "start_date": d, "anticipatory": ant}
+                      for a, e, d, ant in new]
+
+    def test_one_emergency_with_two_appeals_counts_once(self):
+        today = date(2026, 12, 9)
+        gen = "2026-12-09T12:00:00Z"
+        ctx = ifrc.place_context(self.kenya(today, "8177"), today)["KE"]
+        self.assertEqual((ctx["appeals_last_90_days"], ctx["emergencies_last_90_days"]), (4, 3))
+        self.assertEqual((ctx["emergencies_in_baseline"], ctx["mean_per_90_days"]), (29, 0.733))
+        self.assertEqual(ctx["tail_probability"], round(ifrc.poisson_tail(3, 29 / (3562 / 90)), 4))
+        self.assertGreater(ctx["tail_probability"], feed.IND1_P)
+        self.assertEqual(ctx["anticipatory_last_90_days"], 1, "the flood emergency has only anticipatory allocations")
+        for r in self.kenya(today, "8177")[-4:]:
+            self.assertIsNone(feed.rule("ifrc", {**r, "place_context": ctx}, gen), r["appeal_id"])
+        text = feed.place_text("Kenya", ctx)
+        self.assertIn("Kenya has had 3 emergencies draw a first IFRC appeal in the last 90 days (4 appeals in all; "
+                      "1 of them with only anticipatory allocations so far), against an average of 0.73", text)
+        # four separate emergencies would be unusual, as four appeals were before
+        four = ifrc.place_context(self.kenya(today, "8200"), today)["KE"]
+        self.assertEqual((four["emergencies_last_90_days"], four["anticipatory_last_90_days"]), (4, 2))
+        self.assertLess(four["tail_probability"], feed.IND1_P)
+        hit = feed.rule("ifrc", {**self.kenya(today, "8200")[-1], "place_context": four}, gen)
+        self.assertEqual(hit["indicator"], "RL-IND-1")
+        sig = feed.signal("ifrc", {"place_context": four}, hit)
+        self.assertEqual((sig["name"], sig["value"], sig["unit"]), ("ifrc_emergencies_first_appeal_90d", 4, "emergencies"))
+
+    def test_an_emergency_is_counted_at_its_first_appeal(self):
+        today = date(2026, 12, 9)
+        hist = [
+            # a DREF in the baseline and its Emergency Appeal in the window: a baseline emergency, not a new one
+            {"country": "XX", "appeal_id": "1", "emergency_id": "50", "start_date": "2026-06-01"},
+            {"country": "XX", "appeal_id": "2", "emergency_id": "50", "start_date": "2026-11-01"},
+            # two baseline appeals for one emergency: one baseline emergency
+            {"country": "XX", "appeal_id": "3", "emergency_id": "51", "start_date": "2020-01-01"},
+            {"country": "XX", "appeal_id": "4", "emergency_id": "51", "start_date": "2020-03-01"},
+            # no emergency record: each appeal is its own
+            {"country": "XX", "appeal_id": "5", "emergency_id": None, "start_date": "2026-11-05"},
+            {"country": "XX", "appeal_id": "6", "emergency_id": None, "start_date": "2026-11-06", "anticipatory": True},
+            # the same emergency in another country is that country's own
+            {"country": "YY", "appeal_id": "7", "emergency_id": "50", "start_date": "2026-11-02"},
+            # an emergency whose first appeal is older than the ten-year read is in neither count
+            {"country": "XX", "appeal_id": "8", "emergency_id": "52", "start_date": "2015-01-01"},
+            {"country": "XX", "appeal_id": "9", "emergency_id": "52", "start_date": "2026-11-07"},
+        ]
+        ctx = ifrc.place_context(hist, today)
+        xx = ctx["XX"]
+        self.assertEqual((xx["emergencies_last_90_days"], xx["emergencies_in_baseline"]), (2, 2))
+        self.assertEqual((xx["appeals_last_90_days"], xx["appeals_in_baseline"]), (4, 3))
+        self.assertEqual(xx["anticipatory_last_90_days"], 1)
+        self.assertEqual((ctx["YY"]["emergencies_last_90_days"], ctx["YY"]["emergencies_in_baseline"]), (1, 0))
+        # an emergency is anticipatory only while every appeal for it is
+        mixed = [{"country": "ZZ", "appeal_id": "1", "emergency_id": "9", "start_date": "2026-11-01", "anticipatory": True},
+                 {"country": "ZZ", "appeal_id": "2", "emergency_id": "9", "start_date": "2026-11-20"}]
+        self.assertEqual(ifrc.place_context(mixed, today)["ZZ"]["anticipatory_last_90_days"], 0)
+
+    def test_anticipatory_allocations_are_read_from_type_and_name(self):
+        yes = ["Kenya-Floods-imminent DREF", "Kenya Floods EAP", "Madagascar - Floods sEAP", "Ethiopia - Drought EAP",
+               "Niger - Imminent Floods", "Venezuela - Anticipatory Actions for Floods", "Burundi BVD preparedness",
+               "South Sudan - Ebola Virus Disease Readiness", "Nepal: Early Action Protocol for floods",
+               "Bangladesh - Cyclone forecast-based action"]
+        no = ["Kenya - Population Movement", "Kenya - Polio outbreak", "Bolivia - Drought", "Philippines - Typhoon Leap",
+              "Seaport explosion", ""]
+        for name in yes:
+            self.assertTrue(ifrc.is_anticipatory({"name": name}), name)
+        for name in no:
+            self.assertFalse(ifrc.is_anticipatory({"name": name}), name)
+        self.assertTrue(ifrc.is_anticipatory({"name": "Kenya - Floods", "atype_display": "Forecast Based Action"}))
+        a = {"id": "1", "code": "MDRKE076", "name": "Kenya Floods EAP", "country": {"iso": "KE", "id": 93},
+             "start_date": "2026-12-01T00:00:00Z", "status_display": "Active", "atype_display": "DREF"}
+        self.assertIs(ifrc.record(a)["anticipatory"], True)
+        self.assertNotIn("anticipatory", ifrc.record(dict(a, name="Kenya - Polio outbreak")))
+        # Relief's own reading of the name is not part of the stored record, so no appeal's archive hash moves
+        self.assertEqual(archive.digest(archive.content(ifrc.record(a))),
+                         archive.digest(archive.content({k: v for k, v in ifrc.record(a).items() if k != "anticipatory"})))
+        item = feed.feature({**ifrc.record(a), "past_end_date": False, "place_context": None, "end_date": "2027-06-30"},
+                            "2026-12-09T12:00:00Z")["properties"]
+        self.assertIs(item["appeal"]["anticipatory"], True)
+        self.assertIn("anticipatory allocation, made ahead of a forecast or expected hazard", item["summary"])
 
 
 class Iso(unittest.TestCase):
@@ -162,14 +250,22 @@ class HapiNeeds(unittest.TestCase):
 class Thresholds(unittest.TestCase):
     GEN = "2026-11-16T12:00:00Z"   # window starts 2026-08-18
 
-    def pc(self, n, p):
-        return {"appeals_last_90_days": n, "tail_probability": p, "mean_per_90_days": 0.3,
-                "baseline_window": "2016-11-16 to 2026-08-17", "appeals_in_baseline": 12}
+    def pc(self, n, p, appeals=None):
+        return {"emergencies_last_90_days": n, "appeals_last_90_days": n if appeals is None else appeals,
+                "tail_probability": p, "mean_per_90_days": 0.3, "baseline_window": "2016-11-16 to 2026-08-17",
+                "emergencies_in_baseline": 12, "appeals_in_baseline": 12, "anticipatory_last_90_days": 0}
 
     def test_ind1(self):
         r = {"country": "XX", "start_date": "2026-10-01", "place_context": self.pc(2, 0.005)}
         self.assertEqual(feed.rule("ifrc", r, self.GEN)["indicator"], "RL-IND-1")
-        self.assertIsNone(feed.rule("ifrc", {**r, "place_context": self.pc(1, 0.0001)}, self.GEN))  # one appeal
+        self.assertIsNone(feed.rule("ifrc", {**r, "place_context": self.pc(1, 0.0001)}, self.GEN))  # one emergency
+        # one emergency with two appeals is still one
+        self.assertIsNone(feed.rule("ifrc", {**r, "place_context": self.pc(1, 0.0001, appeals=2)}, self.GEN))
+        # a lane's last good copy from before relief-0.5 has only the appeal count its probability was worked from
+        old = {"appeals_last_90_days": 2, "tail_probability": 0.005, "mean_per_90_days": 0.3,
+               "baseline_window": "2016-11-16 to 2026-08-17", "appeals_in_baseline": 12}
+        self.assertEqual(feed.rule("ifrc", {**r, "place_context": old}, self.GEN)["indicator"], "RL-IND-1")
+        self.assertIn("XX has had 2 IFRC appeals start in the last 90 days", feed.place_text("XX", old))
         self.assertIsNone(feed.rule("ifrc", {**r, "place_context": self.pc(3, 0.01)}, self.GEN))    # not below 1%
         self.assertIsNone(feed.rule("ifrc", {**r, "start_date": "2026-08-17"}, self.GEN))           # before window
         self.assertIsNotNone(feed.rule("ifrc", {**r, "start_date": "2026-08-18"}, self.GEN))
@@ -269,7 +365,8 @@ class Pipeline(unittest.TestCase):
                        and not r.get("past_end_date") and r.get("place_context")]
         self.assertTrue(ifrc_recent, "fixtures need an appeal in the 90-day window")
         target = ifrc_recent[0]
-        target["place_context"] = {**target["place_context"], "appeals_last_90_days": 3, "tail_probability": 0.002}
+        target["place_context"] = {**target["place_context"], "emergencies_last_90_days": 3,
+                                   "appeals_last_90_days": 3, "tail_probability": 0.002}
         who = [r for r in snap["records"]["who"] if r.get("prior_notices_730_days")]
         if who:
             who[0]["prior_notices_730_days"] = {cc: 0 for cc in who[0]["prior_notices_730_days"]}

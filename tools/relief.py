@@ -236,7 +236,8 @@ def page_data(snap: dict, records: list[dict], feed_doc: dict) -> dict:
         hit = feed.rule(r["lane"], r, snap["generated_at"])
         rows.append({"id": iid, **{k: v for k, v in r.items() if k != "key"}, "summary": summ,
                      "in_feed": not r.get("past_end_date"), "unusual": hit["indicator"] if hit else None})
-    ccs = sorted({c for r in records for c in ([r["country"]] if r.get("country") else []) + (r.get("countries") or [])}
+    ccs = sorted({c for r in records for c in ([r["country"]] if r.get("country") else []) + (r.get("countries") or [])
+                  + ([r["recorded_country"]] if r.get("recorded_country") else [])}
                  | {c["country"] for c in ((snap.get("extra") or {}).get("reliefweb") or {}).get("countries") or []})
     return {"generated_at": snap["generated_at"], "method_version": snap["method_version"], "name": feed.NAME,
             "lanes": {k: {kk: vv for kk, vv in v.items() if kk != "fetches"} for k, v in snap["lanes"].items()},

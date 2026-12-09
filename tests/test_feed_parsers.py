@@ -68,11 +68,59 @@ class IfrcReplies(unittest.TestCase):
     def test_appeals_with_no_usable_country_are_left_out_and_counted(self):
         odd = ODD["ifrc_appeals"]
         self.assertIsNone(ifrc.record(odd["no_country"]))
-        self.assertIsNone(ifrc.record(odd["three_letter_country"]))
+        self.assertIsNone(ifrc.record(dict(odd["three_letter_country"], code="MDRS9002")))
+        # GO's country is unusable, but the code names Kenya: placed by its code, GO's own country kept as none
+        k = ifrc.record(odd["three_letter_country"])
+        self.assertEqual((k["country"], k["country_from_code"], k["recorded_country"]), ("KE", True, None))
         recs, extra = ifrc.build(list(odd.values()), [], date(2026, 11, 16))
-        self.assertEqual(extra["no_country"], 2)
+        self.assertEqual((extra["no_country"], extra["placed_by_code"]), (1, 1))
         self.assertEqual(extra["published"] + extra["no_country"], len(odd))
-        self.assertEqual(len(ifrc.all_records(list(odd.values()), [])), len(odd) - 2)
+        self.assertEqual(len(ifrc.all_records(list(odd.values()), [])), len(odd) - 1)
+
+    def test_country_from_the_code_when_go_is_wrong_or_empty(self):
+        case = ODD["ifrc_country_cases"]
+        ids = ifrc.go_country_ids(list(case.values()))
+        self.assertEqual(ids["MG"], 114)
+        # GO says Mauritius, the code and IFRC's own name say Madagascar
+        r = ifrc.record(case["wrong_country"], ids)
+        self.assertEqual((r["country"], r["recorded_country"], r["country_from_code"]), ("MG", "MU", True))
+        self.assertIsNone(r["country_name_ifrc"])
+        self.assertEqual(r["url"], ifrc.COUNTRY_PAGE.format(id=114), "its link is Madagascar's GO page, not Mauritius's")
+        self.assertEqual(ifrc.record(case["wrong_country"])["url"], ifrc.COUNTRY_PAGE.format(id=115))
+        # GO's placeholder "IFRC" has no country code: the code places it
+        r = ifrc.record(case["placeholder_country"], ids)
+        self.assertEqual((r["country"], r["recorded_country"], r["country_from_code"]), ("BO", None, True))
+        self.assertEqual(r["url"], ifrc.EMERGENCY_PAGE.format(id=81))
+        # a national society working abroad: the name names GO's country too, so GO's country stands
+        r = ifrc.record(case["society_abroad"], ids)
+        self.assertEqual((r["country"], r["country_name_ifrc"]), ("SY", "Syrian Arab Republic"))
+        self.assertNotIn("country_from_code", r)
+        # two letters that are no country code (IFRC's older TP), and a code that agrees with GO: unchanged
+        for key, cc in (("old_code", "TL"), ("own_country", "MG")):
+            r = ifrc.record(case[key], ids)
+            self.assertEqual(r["country"], cc)
+            self.assertFalse({"country_from_code", "recorded_country"} & set(r), key)
+        self.assertEqual([ifrc.code_country(c) for c in ("MDRKE075", "mdrke903", "MDRTP005", "MDRS1001", None)],
+                         ["KE", "KE", None, None, None])
+        # counted where it is placed: Madagascar has both appeals, Mauritius none
+        recs, extra = ifrc.build(list(case.values()), [], date(2026, 12, 9))
+        self.assertEqual(extra["placed_by_code"], 2)
+        ctx = {r["country"]: r["place_context"] for r in recs}
+        self.assertNotIn("MU", ctx)
+        self.assertEqual(ctx["MG"]["appeals_in_baseline"], 2)
+        # and said in the item
+        gen = "2026-12-09T12:00:00Z"
+        p = {f["properties"]["appeal"]["appeal_id"]: f["properties"] for f in
+             (feed.feature(r, gen) for r in recs)}
+        self.assertEqual((p["911"]["countries"], p["911"]["appeal"]["recorded_country"]), (["MG"], "MU"))
+        self.assertIn("IFRC's code MDRMG911 places it in Madagascar; GO records it under Mauritius.", p["911"]["summary"])
+        self.assertIn("GO records no country for it.", p["912"]["summary"])
+        self.assertIsNone(p["912"]["appeal"]["recorded_country"])
+        self.assertNotIn("recorded_country", p["915"]["appeal"])
+        # the page can name the country GO records it under, though no item is placed there
+        page = cli.page_data({"generated_at": gen, "method_version": feed.METHOD, "lanes": {}, "extra": {}}, recs,
+                             feed.build_feed(recs, gen))
+        self.assertEqual(page["country_names"]["MU"], "Mauritius")
 
     def test_odd_appeal_fields_read_the_documented_way(self):
         odd = ODD["ifrc_appeals"]
