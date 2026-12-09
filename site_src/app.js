@@ -25,6 +25,12 @@
     if (n >= 1e6) { return "USD " + (n / 1e6).toFixed(1) + " m"; }
     return "USD " + n.toLocaleString("en-US", { maximumFractionDigits: 0 });
   }
+  function chfShort(n) {
+    n = Number(n || 0);
+    if (n >= 1e9) { return "CHF " + (n / 1e9).toFixed(2) + " bn"; }
+    if (n >= 1e6) { return "CHF " + (n / 1e6).toFixed(1) + " m"; }
+    return chf(n);
+  }
   function change(x) { return x === null || x === undefined ? "" : (x >= 0 ? "+" : "") + Math.round(x * 100) + "%"; }
   function pct(x) { return x === null || x === undefined ? "–" : Math.round(x * 100) + "%"; }
   function link(url, label) { return '<a href="' + esc(url) + '" rel="noopener">' + esc(label) + "</a>"; }
@@ -44,7 +50,25 @@
     return '<span class="badge" title="' + esc(c[1]) + '">' + esc(c[0]) + "</span>";
   }
   var CHECK_TH = "<th scope='col' title='How far the row is checked: Official record, Listed by ReliefWeb or Measured'>How checked</th>";
-  var CHANCE_TH = "<th scope='col' title='Tail probability: the chance of at least this many at the place&#39;s own past average'>Chance of this many</th>";
+  // A measurement of the past, not a forecast: how often the place's own past rate would give a count this high.
+  var CHANCE_TH = "<th scope='col' title='The chance of at least this many at the place&#39;s own past average (tail probability). The lower, the rarer. Not a forecast'>How rare at its past rate</th>";
+  function rare(p) { return p < 0.001 ? "under 0.1%" : (p * 100).toFixed(1) + "%"; }
+  function plural(n, one, many) { return num(n) + " " + (n === 1 ? one : many); }
+
+  // A table of counts against the place's own past shows the rows marked unusual; the rest (the closest to the
+  // threshold first) sit in a closed <details> under it, so a reader is not left to pick the one unusual row out
+  // of fifteen. `rows` are already ordered and `row(r, hit)` draws one.
+  function split(ids, head, rows, isHit, row, cap) {
+    var hits = rows.filter(isHit), near = rows.filter(function (r) { return !isHit(r); }).slice(0, cap);
+    function body(list, hit) { return head + "<tbody>" + list.map(function (r) { return row(r, hit); }).join("") + "</tbody>"; }
+    document.getElementById(ids.none).hidden = hits.length > 0;
+    document.getElementById(ids.box).hidden = !hits.length;
+    document.getElementById(ids.table).innerHTML = hits.length ? body(hits, true) : "";
+    document.getElementById(ids.rest).hidden = !near.length;
+    document.getElementById(ids.sum).textContent = near.length ?
+      "Not unusual, closest to the threshold first: " + plural(near.length, "country", "countries") : "";
+    document.getElementById(ids.near).innerHTML = near.length ? body(near, false) : "";
+  }
 
   var S, NAMES, appeals = [], notices = [], plans = [], disasters = [], filtered = [];
   function cname(c) { return NAMES[c] || c; }
@@ -73,18 +97,54 @@
     ea.forEach(function (a) { req += a.amount_requested_chf || 0; fund += a.amount_funded_chf || 0; });
     var recent = appeals.filter(function (a) { return a.start_date >= S.recent_from; }).length;
     var past = appeals.filter(function (a) { return a.past_end_date; }).length;
+    var pr = 0, pf = 0;
+    plans.forEach(function (p) { pr += p.requirements_usd || 0; pf += p.funding_usd || 0; });
+    // Label, figure, and a note under the label. The appeals IFRC still marks active after their end date are
+    // said on the tile they are left out of, not on a tile of their own beside it.
     document.getElementById("tiles").innerHTML = [
-      ["Current IFRC appeals", num(appeals.filter(current).length)],
-      ["Started in the last 90 days", num(recent)],
-      ["Current Emergency Appeals funded", pct(req ? fund / req : null) + " of " + chf(req)],
-      ["Marked active but past their end date", num(past)],
+      ["Current IFRC appeals", num(appeals.filter(current).length),
+        past ? num(past) + " more are marked active but past their end date, and not counted" : ""],
+      ["IFRC appeals started in the last 90 days", num(recent)],
+      ["Funded, of " + chfShort(req) + " asked in current Emergency Appeals", pct(req ? fund / req : null)],
       ["WHO notices, last 12 months", num(notices.length)],
-      ["UN-coordinated plans this year funded", (function () {
-        var r = 0, f = 0; plans.forEach(function (p) { r += p.requirements_usd || 0; f += p.funding_usd || 0; });
-        return pct(r ? f / r : null) + " of " + usd(r);
-      })()],
+      ["Funded, of " + usd(pr) + " required by UN-coordinated plans this year", pct(pr ? pf / pr : null)],
       ["Disasters ReliefWeb tracks now", num(disasters.length)]
-    ].map(function (t) { return '<div class="tile"><span class="k">' + esc(t[0]) + '</span><span class="v">' + esc(t[1]) + "</span></div>"; }).join("");
+    ].map(function (t) {
+      return '<div class="tile"><span class="k">' + esc(t[0]) + '</span><span class="v">' + esc(t[1]) + "</span>" +
+        (t[2] ? '<span class="n">' + esc(t[2]) + "</span>" : "") + "</div>";
+    }).join("");
+  }
+
+  // One sentence from this collection: what is unusual against the place's own past, by indicator, from each
+  // item's own `unusual` field (set at build from relief/feed.py's rule). Each part links to its section.
+  function reading() {
+    var c1 = {}, n2 = 0, n3 = 0, d4 = 0, c4 = 0;
+    S.items.forEach(function (i) {
+      if (!i.unusual || i.in_feed === false) { return; }
+      if (i.unusual === "RL-IND-1") { c1[i.country] = true; }
+      else if (i.unusual === "RL-IND-2") { n2 += 1; }
+      else if (i.unusual === "RL-IND-3") { n3 += 1; }
+      else if (i.unusual === "RL-IND-4") { if (i.record === "country") { c4 += 1; } else { d4 += 1; } }
+    });
+    var n1 = Object.keys(c1).length, parts = [];
+    function part(sec, n, text) { parts.push('<a href="#' + sec + '"><b>' + esc(num(n)) + "</b> " + esc(text) + "</a>"); }
+    if (n1) { part("sec-unusual", n1, (n1 === 1 ? "country has" : "countries have") + " more new IFRC emergencies than usual"); }
+    if (n2) { part("sec-outbreaks", n2, "WHO " + (n2 === 1 ? "notice" : "notices") + " from the last 12 months " + (n2 === 1 ? "names" : "name") + " a country for the first time in two years"); }
+    if (n3) { part("sec-plans", n3, "UN " + (n3 === 1 ? "plan has" : "plans have") + " at least 25% more people in need than last year"); }
+    if (d4 || c4) {
+      parts.push('<a href="#sec-disasters">ReliefWeb\'s reporting is far above its own average on ' +
+        [d4 ? "<b>" + esc(num(d4)) + "</b> " + (d4 === 1 ? "disaster" : "disasters") : "", c4 ? "<b>" + esc(num(c4)) + "</b> " + (c4 === 1 ? "country" : "countries") : ""]
+          .filter(Boolean).join(" and ") + "</a>");
+    }
+    var text;
+    if (!parts.length) {
+      text = "Nothing is unusual against its place's own past in this collection.";
+    } else {
+      text = "Unusual against the place's own past in this collection: " +
+        (parts.length > 1 ? parts.slice(0, -1).join(", ") + " and " + parts[parts.length - 1] : parts[0]) +
+        (n1 ? "." : '; <a href="#sec-unusual">no country</a> has more new IFRC emergencies than usual.');
+    }
+    document.getElementById("reading").innerHTML = '<span class="tic-reading-k">Today’s reading</span>' + text;
   }
 
   function unusual() {
@@ -104,12 +164,12 @@
     var head = "<thead><tr><th scope='col'>Country</th><th scope='col' title='Emergencies that drew their first IFRC appeal in the last 90 days; one emergency with several appeals counts once'>Emergencies, last 90 days</th>" +
       "<th scope='col'>Appeals for them</th><th scope='col' title='Emergencies with only anticipatory allocations so far: early action, imminent, readiness'>Ahead of a hazard</th>" +
       "<th scope='col'>Average per 90 days before</th>" + CHANCE_TH + CHECK_TH + "</tr></thead>";
-    document.getElementById("unusual").innerHTML = rows.length ? head + "<tbody>" + rows.slice(0, 15).map(function (r) {
-      var p = r[1].tail_probability;
-      return "<tr><td>" + esc(cname(r[0])) + "</td><td>" + esc(count(r[1])) + "</td><td>" + esc(r[1].appeals_last_90_days) + "</td><td>" +
-        esc(r[1].anticipatory_last_90_days === undefined ? "–" : r[1].anticipatory_last_90_days) + "</td><td>" + esc(r[1].mean_per_90_days.toFixed(2)) +
-        "</td><td>" + (hit(r[1]) ? '<span class="badge badge-warn">unusual, ' : "<span>") + esc(p < 0.001 ? "under 0.1%" : (p * 100).toFixed(1) + "%") + "</span></td><td>" + checked("count") + "</td></tr>";
-    }).join("") + "</tbody>" : "<tbody><tr><td class='muted'>No appeal started in the last 90 days.</td></tr></tbody>";
+    split({ none: "unusual-none", box: "unusual-box", table: "unusual", rest: "unusual-rest", sum: "unusual-rest-sum", near: "unusual-near" },
+      head, rows, function (r) { return hit(r[1]); }, function (r, isHit) {
+        return "<tr><td>" + esc(cname(r[0])) + "</td><td>" + esc(count(r[1])) + "</td><td>" + esc(r[1].appeals_last_90_days) + "</td><td>" +
+          esc(r[1].anticipatory_last_90_days === undefined ? "–" : r[1].anticipatory_last_90_days) + "</td><td>" + esc(r[1].mean_per_90_days.toFixed(2)) +
+          "</td><td>" + (isHit ? '<span class="badge badge-warn">unusual, ' : "<span>") + esc(rare(r[1].tail_probability)) + "</span></td><td>" + checked("count") + "</td></tr>";
+      }, 15);
   }
 
   function funding() {
@@ -117,8 +177,9 @@
       .sort(function (x, y) { return (x.funded_share || 0) - (y.funded_share || 0); });
     document.getElementById("funding").innerHTML = ea.map(function (a) {
       var w = Math.max(0, Math.min(1, a.funded_share || 0)) * 100;
-      return '<div class="bar-row"><div class="bar-label">' + link(a.url, a.name) + ' <span class="muted small">' + esc(day(a.start_date)) +
-        " to " + esc(day(a.end_date)) + '</span></div>' +
+      // Each date is one unbroken piece: the label wraps anywhere it must, and used to break inside a date.
+      return '<div class="bar-row"><div class="bar-label">' + link(a.url, a.name) + ' <span class="muted small"><span class="nw">' + esc(day(a.start_date)) +
+        '</span> to <span class="nw">' + esc(day(a.end_date)) + '</span></span></div>' +
         '<div class="bar" role="img" aria-label="' + esc(pct(a.funded_share) + " funded of " + chf(a.amount_requested_chf)) + '"><span data-w="' + w.toFixed(1) + '"></span></div>' +
         '<div class="bar-val small">' + esc(pct(a.funded_share)) + " of " + esc(chf(a.amount_requested_chf)) + "</div></div>";
     }).join("") || '<p class="muted">No active Emergency Appeal.</p>';
@@ -183,10 +244,10 @@
     var rc = ((S.extra || {}).reliefweb || {}).countries || [];
     rc = rc.slice().sort(function (x, y) { return x.tail_probability - y.tail_probability || y.reports_last_7_days - x.reports_last_7_days; }).filter(function (c) { return c.reports_last_7_days > 0; });
     var h2 = "<thead><tr><th scope='col'>Country</th><th scope='col'>Reports, last 7 days</th>" + CHANCE_TH + CHECK_TH + "</tr></thead>";
-    document.getElementById("rwc").innerHTML = rc.length ? h2 + "<tbody>" + rc.slice(0, 15).map(function (c) {
-      var p = c.tail_probability;
-      return "<tr><td>" + esc(cname(c.country)) + "</td><td>" + cnt(c) + "</td><td>" + esc(p < 0.001 ? "under 0.1%" : (p * 100).toFixed(1) + "%") + "</td><td>" + checked("count") + "</td></tr>";
-    }).join("") + "</tbody>" : "<tbody><tr><td class='muted'>No counts read yet.</td></tr></tbody>";
+    split({ none: "rwc-none", box: "rwc-box", table: "rwc", rest: "rwc-rest", sum: "rwc-rest-sum", near: "rwc-near" },
+      h2, rc, hit, function (c) {
+        return "<tr><td>" + esc(cname(c.country)) + "</td><td>" + cnt(c) + "</td><td>" + esc(rare(c.tail_probability)) + "</td><td>" + checked("count") + "</td></tr>";
+      }, 15);
   }
 
   function applyFilters() {
@@ -223,7 +284,7 @@
   }
 
   function render() {
-    tiles(); unusual(); funding(); whoTable(); planTable(); rwTables(); applyFilters(); lanes();
+    tiles(); reading(); unusual(); funding(); whoTable(); planTable(); rwTables(); applyFilters(); lanes();
     document.getElementById("asof").textContent = "Collected " + when(S.generated_at) + " · method " + S.method_version;
     if (location.hash) { var el = document.getElementById(location.hash.slice(1)); if (el) { el.scrollIntoView(); } }
   }
