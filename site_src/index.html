@@ -82,6 +82,27 @@
     <div class="tiles tic-tiles" id="tiles" aria-live="polite"></div>
   </section>
 
+  <section class="card" id="map-card" aria-labelledby="map-h" hidden>
+    <div class="card-head"><h2 id="map-h">Where UN plans are short of funds, and where WHO has reported outbreaks</h2>
+      <p class="muted small" id="map-sum">Each country with a UN-coordinated plan this year is shaded by how much of what its plans
+        require has been funded, as OCHA's Financial Tracking Service records it; a regional plan counts in each
+        country it covers. A dot marks a country a WHO Disease
+        Outbreak News notice named in the last 12 months. A country with no shading has no UN-coordinated plan this
+        year, which does not mean no need. Point at or tap a country for its figures; the same figures are in the
+        <a href="#sec-plans">Plans</a> and <a href="#sec-outbreaks">Outbreaks</a> sections.</p></div>
+    <ul class="mp-legend small" aria-label="Map key">
+      <li><span class="mp-sw mp-f4"></span>under 25% funded</li>
+      <li><span class="mp-sw mp-f3"></span>25% to 49%</li>
+      <li><span class="mp-sw mp-f2"></span>50% to 74%</li>
+      <li><span class="mp-sw mp-f1"></span>75% or more</li>
+      <li><span class="mp-sw mp-f0"></span>no UN plan this year</li>
+      <li><span class="mp-key-dot"></span>WHO notice, last 12 months</li>
+      <li><span class="mp-key-dot mp-key-ring"></span>one was WHO's first naming the country in two years</li>
+    </ul>
+    <div class="mp" id="map"></div>
+    <p class="small muted" id="map-note"></p>
+  </section>
+
   <div data-tic-tabs>
   <div id="sec-unusual" data-tab-label="Unusual">
   <section class="card" aria-labelledby="un-h">
@@ -222,6 +243,7 @@
 </footer>
 <script src="tic-tabs.js"></script>
 <script src="tic-fold.js"></script>
+<script src="map.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

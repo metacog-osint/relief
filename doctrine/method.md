@@ -85,6 +85,10 @@ for that place against its own past, still a measurement.
   passed, or started in the last 90 days). The page lists the others too, marked "passed", behind a filter.
 - FTS counts the funding reported to it against a plan. Money given outside the plan, or not reported, is not
   counted, so a low funded share can understate what reached a response (RL-ASM-5).
+- The map shades a country by the funding reported against every plan FTS lists for it this year, summed, over
+  what those plans require; a regional plan counts in each country it covers. A country with no shading has no
+  UN-coordinated plan this year, which is not the same as no need. Its dots mark the countries WHO's notices named
+  in the last 12 months; a notice that names no single country is not on the map.
 - A count of ReliefWeb reports measures reporting attention by ReliefWeb's content partners, not need or severity
   (RL-ASM-6). Reports with no single main country (ReliefWeb's "World") are counted apart.
 - A WHO notice dates WHO's publication, often weeks after the member state notified WHO. The notice text is not
