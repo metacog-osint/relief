@@ -250,6 +250,39 @@
       }, 15);
   }
 
+  // The map above the sections: what each country's UN-coordinated plans require and have had funded, summed
+  // over its plans, and the WHO notices naming it. Drawn once the outlines (data/world.json) have loaded.
+  var WORLD = null;
+  function mapData() {
+    var p = {}, w = {};
+    plans.forEach(function (x) {
+      var c = p[x.country] || (p[x.country] = { req: 0, fund: 0, n: 0 });
+      c.req += x.requirements_usd || 0; c.fund += x.funding_usd || 0; c.n += 1;
+    });
+    notices.forEach(function (n) {
+      (n.countries || []).forEach(function (cc) {
+        var c = w[cc] || (w[cc] = { n: 0, first: false, day: "", disease: "" });
+        c.n += 1;
+        if ((n.prior_notices_730_days || {})[cc] === 0) { c.first = true; }
+        if (String(n.published_day) > c.day) { c.day = String(n.published_day); c.disease = n.disease; }
+      });
+    });
+    return { names: NAMES, plans: p, notices: w, usd: usd, day: day };
+  }
+  function drawMap() {
+    if (!WORLD || !window.ReliefMap) { return; }
+    var d = mapData(), on = {};
+    WORLD.countries.forEach(function (c) { on[c.cc] = true; });
+    var off = Object.keys(d.plans).concat(Object.keys(d.notices)).filter(function (cc, i, a) { return !on[cc] && a.indexOf(cc) === i; });
+    var noPlace = notices.filter(function (n) { return !(n.countries || []).length; }).length;
+    document.getElementById("map-card").hidden = false;
+    window.ReliefMap.draw(document.getElementById("map"), WORLD, d);
+    document.getElementById("map-note").textContent =
+      (noPlace ? plural(noPlace, "WHO notice names", "WHO notices name") + " no single country and " + (noPlace === 1 ? "is" : "are") + " not on the map. " : "") +
+      (off.length ? "Not drawn at this scale: " + off.map(cname).sort().join(", ") + ". " : "") +
+      "Country outlines: Natural Earth, public domain, in the Equal Earth projection. They are Natural Earth's and take no position on any border.";
+  }
+
   function applyFilters() {
     var t = document.getElementById("f-type").value, q = document.getElementById("f-q").value.trim().toLowerCase();
     var hidePast = document.getElementById("f-past").checked;
@@ -284,7 +317,7 @@
   }
 
   function render() {
-    tiles(); reading(); unusual(); funding(); whoTable(); planTable(); rwTables(); applyFilters(); lanes();
+    tiles(); reading(); drawMap(); unusual(); funding(); whoTable(); planTable(); rwTables(); applyFilters(); lanes();
     document.getElementById("asof").textContent = "Collected " + when(S.generated_at) + " · method " + S.method_version;
     if (location.hash) { var el = document.getElementById(location.hash.slice(1)); if (el) { el.scrollIntoView(); } }
   }
@@ -301,6 +334,9 @@
     if (T && T.mountSettings) { T.mountSettings(document.getElementById("time-settings")); }
     if (T && T.onChange) { T.onChange(render); }
     render();
+    // The map is an extra: if its outlines do not load, the page is whole without it.
+    fetch("data/world.json").then(function (r) { return r.json(); }).then(function (w) { WORLD = w; drawMap(); })
+      .catch(function () { /* no map */ });
   }).catch(function (e) {
     document.getElementById("asof").textContent = "Could not load the data: " + e;
   });

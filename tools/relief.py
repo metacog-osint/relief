@@ -31,7 +31,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "doctrine" / "kit" / "python"))
 
-from relief import archive, feed, fetch, hapi, ifrc, methodpage, reliefweb, who_don  # noqa: E402
+from relief import archive, feed, fetch, hapi, ifrc, methodpage, reliefweb, who_don, worldmap  # noqa: E402
 from tic_doctrine import contract, registers  # noqa: E402
 from tic_doctrine.lint import check_header  # noqa: E402
 
@@ -275,6 +275,10 @@ def build_site(root: Path = ROOT, snapshot: dict | None = None) -> dict[str, str
     method = root / "doctrine" / "method.md"
     if method.exists():
         files["doctrine/method.html"] = methodpage.render(method.read_text(encoding="utf-8"))
+    # The map's country outlines, projected and thinned from the kit's copy of Natural Earth.
+    kit_countries = root / "doctrine" / "kit" / "geo" / "countries.json"
+    if kit_countries.exists():
+        files["data/world.json"] = worldmap.world_json(kit_countries)
     out_dir = root / "site"
     out_dir.mkdir(parents=True, exist_ok=True)
     for rel, txt in files.items():

@@ -78,6 +78,39 @@ body {
 .tic-reading a { color: var(--link); text-decoration: underline; text-underline-offset: 2px; }
 .tic-reading a b { font-weight: 600; }
 .nw { white-space: nowrap; }
+/* The map (map.js). Shading is one hue, light to dark as less of the plans is funded; on a dark page the steps
+   run the other way, so the least funded still stands furthest from the page. The dot is the one other hue. */
+#map-card { --mp-none: #eceeed; --mp-edge: var(--panel); --mp-1: #9dc8f7; --mp-2: #519ced; --mp-3: #1b64be; --mp-4: #0a2f63; --mp-dot: #e8590c; }
+@media (prefers-color-scheme: dark) {
+  #map-card { --mp-none: #25323a; --mp-1: #1757ac; --mp-2: #338ced; --mp-3: #84b9f3; --mp-4: #e3effe; --mp-dot: #f47230; }
+}
+.mp { position: relative; }
+.mp-legend { list-style: none; display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0 0 10px; padding: 0; color: var(--muted); }
+.mp-legend li { display: inline-flex; align-items: center; gap: 6px; }
+.mp-sw { display: inline-block; width: 14px; height: 14px; border-radius: 3px; border: 1px solid var(--border); background: var(--mp-none); }
+.mp-sw.mp-f1 { background: var(--mp-1); } .mp-sw.mp-f2 { background: var(--mp-2); }
+.mp-sw.mp-f3 { background: var(--mp-3); } .mp-sw.mp-f4 { background: var(--mp-4); }
+.mp-key-dot { display: inline-block; width: 10px; height: 10px; margin: 0 3px; border-radius: 50%; background: var(--mp-dot); }
+.mp-key-ring { outline: 1.5px solid var(--mp-dot); outline-offset: 2px; }
+.mp-scroll { overflow-x: auto; }
+.mp-svg { display: block; width: 100%; min-width: 600px; height: auto; }
+.mp-c { fill: var(--mp-none); stroke: var(--mp-edge); stroke-width: 0.5; vector-effect: non-scaling-stroke; }
+path.mp-f1, circle.mp-f1 { fill: var(--mp-1); } path.mp-f2, circle.mp-f2 { fill: var(--mp-2); }
+path.mp-f3, circle.mp-f3 { fill: var(--mp-3); } path.mp-f4, circle.mp-f4 { fill: var(--mp-4); }
+.mp-has { cursor: pointer; }
+.mp-lit { stroke: var(--text); stroke-width: 1.5; }
+.mp-pin { stroke: var(--mp-edge); stroke-width: 1.5; vector-effect: non-scaling-stroke; cursor: pointer; }
+.mp-dot { fill: var(--mp-dot); stroke: var(--mp-edge); stroke-width: 2; vector-effect: non-scaling-stroke; pointer-events: none; }
+.mp-ring { fill: none; stroke: var(--mp-dot); stroke-width: 1.5; vector-effect: non-scaling-stroke; pointer-events: none; }
+.mp-hit { fill: transparent; cursor: pointer; }
+.mp-tip { position: absolute; z-index: 5; max-width: min(300px, 80%); padding: 8px 10px; background: var(--panel); color: var(--text);
+  border: 1px solid var(--border); border-radius: 6px; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.25); font-size: 0.82rem; line-height: 1.4; pointer-events: none; }
+.mp-tip-h { font-weight: 600; margin-bottom: 2px; }
+.mp-tip-r { color: var(--muted); }
+.mp-tip-r b { color: var(--text); font-weight: 600; }
+#map-note { margin: 8px 0 0; }
+#map-sum a { text-decoration: underline; }
+@media print { .mp-tip { display: none; } }
 /* The rows of a table that are not unusual, closed under it. */
 details.rest { margin-top: 8px; }
 details.rest > summary { cursor: pointer; padding: 6px 0; min-height: 24px; font-size: 0.88rem; color: var(--muted); }
