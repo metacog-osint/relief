@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-tic-layer="human">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -11,6 +11,7 @@
 <link rel="stylesheet" href="tic-nav.css">
 <link rel="stylesheet" href="tic-tabs.css">
 <link rel="stylesheet" href="tic-fold.css">
+<link rel="stylesheet" href="tic-shell.css">
 <link rel="alternate" type="application/geo+json" title="Relief feed (GeoJSON)" href="data/feed.geojson">
 <script src="tic-time.js"></script>
 <script src="tic-nav.js" defer data-current="relief"></script>
@@ -19,7 +20,7 @@
 <a class="skip" href="#main">Skip to content</a>
 <header class="top">
   <div class="wrap top-row">
-    <div class="brand"><strong>Relief</strong><span class="muted">The Intelligence Company</span></div>
+    <div class="brand"><strong>Relief</strong><a class="tic-layer" href="https://theintelligence.company/#layers">Human layer</a><span class="muted">The Intelligence Company</span></div>
     <nav class="top-nav" aria-label="Data and method">
       <a href="#method">Method</a>
       <span id="time-settings"></span>
@@ -34,8 +35,9 @@
     <p class="lede">Each row is the publisher's own record: an IFRC Emergency Appeal or DREF allocation, a UN-coordinated
       plan as OCHA's Financial Tracking Service records it, a disaster ReliefWeb tracks, or a WHO Disease Outbreak News
       notice. An appeal or a plan shows where money was asked for, not every place in need.</p>
+    <p class="tic-reading" id="reading"></p>
     <p class="small muted caveat">"<a href="https://theintelligence.company/glossary/#unusual" title="Anomaly: unusual against the place's own past (its baseline)">Unusual</a>" here means unusual against the place's own past, never a warning, and a
-      count of appeals or reports measures asking and attention, not need. <a href="doctrine/method.md">How Relief reads
+      count of appeals or reports measures asking and attention, not need. <a href="doctrine/method.html">How Relief reads
       them</a>.</p>
     <details class="terms" id="terms">
       <summary>Terms on this page</summary>
@@ -77,7 +79,7 @@
       <p class="small">More terms: the <a href="https://theintelligence.company/glossary/">plain-language glossary</a>.</p>
     </details>
     <p class="small muted" id="asof" aria-live="polite">Loading…</p>
-    <div class="tiles" id="tiles" aria-live="polite"></div>
+    <div class="tiles tic-tiles" id="tiles" aria-live="polite"></div>
   </section>
 
   <div data-tic-tabs>
@@ -87,10 +89,15 @@
       <p class="muted small">Countries where an emergency drew its first IFRC appeal in the last 90 days, ranked by how unlikely that many
         emergencies would be at the country's own rate over the ten years before (its
         <a href="https://theintelligence.company/glossary/#baseline" title="Baseline: the place's usual level">baseline</a>). One emergency with several appeals counts once;
-        "ahead of a hazard" counts the emergencies with only anticipatory allocations so far (early action, imminent, readiness). The figure is the chance of at least that many
-        emergencies in 90 days at the country's past rate. Under 1% with at least 2 emergencies is marked unusual (indicator
-        RL-IND-1): a <a href="https://theintelligence.company/glossary/#measurement">measurement</a> against the place's own past, not a warning.</p></div>
-    <div class="scroll"><table id="unusual"></table></div>
+        "ahead of a hazard" counts the emergencies with only anticipatory allocations so far (early action, imminent, readiness). "How rare at its past rate" is the chance of at least that many
+        emergencies in 90 days at the country's past rate: the lower, the rarer. Under 1% with at least 2 emergencies is marked unusual (indicator
+        RL-IND-1): a <a href="https://theintelligence.company/glossary/#measurement">measurement</a> against the place's own past, not a warning or a forecast.</p></div>
+    <p id="unusual-none" hidden>No country is unusual in this collection: none has at least 2 new emergencies in 90 days at under 1%.</p>
+    <div class="scroll" id="unusual-box"><table id="unusual"></table></div>
+    <details class="rest" id="unusual-rest" hidden>
+      <summary id="unusual-rest-sum"></summary>
+      <div class="scroll"><table id="unusual-near"></table></div>
+    </details>
   </section>
 
   </div>
@@ -150,7 +157,12 @@
         numbers, dates, counts and links are shown. GLIDE is the shared global id for one disaster.</p></div>
     <div class="scroll"><table id="rw" data-tic-fold data-tic-fold-find></table></div>
     <h3 class="small">Reports by main country, last 7 days, most unusual first</h3>
-    <div class="scroll"><table id="rwc"></table></div>
+    <p id="rwc-none" class="small" hidden>No country's count is unusual in this collection.</p>
+    <div class="scroll" id="rwc-box"><table id="rwc"></table></div>
+    <details class="rest" id="rwc-rest" hidden>
+      <summary id="rwc-rest-sum"></summary>
+      <div class="scroll"><table id="rwc-near"></table></div>
+    </details>
   </section>
 
 
@@ -161,7 +173,7 @@
     <div class="prose">
       <p>Measurements and the publishers' own records only: no forecast, no warning. The only chances shown say how
         unusual a count is against the place's own past. Full method:
-        <a href="doctrine/method.md">method.md</a>.</p>
+        <a href="doctrine/method.html">the method page</a>.</p>
       <h3>Sources and their terms</h3>
       <div class="scroll"><table class="plain">
         <thead><tr><th scope="col">Publisher</th><th scope="col">Read how</th><th scope="col">Terms</th></tr></thead>

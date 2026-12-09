@@ -6,6 +6,7 @@ Four publishers' own records, read each run from their public APIs (the last two
 - **IFRC appeals** (IFRC GO). Every Emergency Appeal and DREF allocation the IFRC marks Active, plus any appeal
   that started in the last 90 days: hazard, country, amounts requested and funded (Swiss francs, as IFRC states
   them), people targeted, start and end dates, and a link to the IFRC emergency page.
+
   **Regional and global appeals.** IFRC codes a country's appeal with a three-letter prefix, the country's
   two-letter code and a number (MDRKE075). An appeal whose code has no country in it (MDRS1001, MGR65002,
   MDRTIGRAY) is a regional or global appeal. GO still records one country for it, often where the appeal is run
@@ -15,19 +16,20 @@ Four publishers' own records, read each run from their public APIs (the last two
   read per regional appeal), with the office GO names. When one of those reads fails, the other appeals are still
   published from this run: that appeal keeps the countries last read for its emergency, or, with none read
   before, is published with no country and says the emergency record could not be read.
+
   **Country from the code.** GO's country field is now and then wrong or empty on a country appeal: MDRMG024,
   "Madagascar - Floods sEAP", is recorded under Mauritius, and a few appeals sit under GO's placeholder "IFRC",
   which has no country code. The country part of the appeal's code then places it: always when GO gives no
   country, and when GO gives another country only if IFRC's own name for the appeal names the code's country and
   not GO's (a national society working abroad keeps GO's country). The item says so and keeps GO's country as
   `appeal.recorded_country`, with `appeal.country_from_code`.
+
   **Anticipatory allocations.** Some allocations are made ahead of a forecast or expected hazard: Early Action
   Protocols (EAP, sEAP), "imminent" DREFs, readiness and preparedness allocations. Relief reads this from GO's
   appeal type and IFRC's name for the appeal and marks the item `appeal.anticipatory`. It is Relief's reading of
   the name, not a field IFRC publishes.
 - **WHO outbreak notices** (Disease Outbreak News). Every notice WHO published in the last 365 days: the disease
   and place read from WHO's title, the countries and WHO regions named, the date and a link.
-
 - **UN-coordinated plans** (OCHA's Financial Tracking Service, through the HDX Humanitarian API). Each plan or
   appeal for each country this year (response plans, flash appeals, regional plans): what it requires and the
   funding reported against it, in US dollars, with last year's plan of the same type for that country. FTS's "Not

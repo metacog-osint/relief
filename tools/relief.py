@@ -31,7 +31,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "doctrine" / "kit" / "python"))
 
-from relief import archive, feed, fetch, hapi, ifrc, reliefweb, who_don  # noqa: E402
+from relief import archive, feed, fetch, hapi, ifrc, methodpage, reliefweb, who_don  # noqa: E402
 from tic_doctrine import contract, registers  # noqa: E402
 from tic_doctrine.lint import check_header  # noqa: E402
 
@@ -271,6 +271,10 @@ def build_site(root: Path = ROOT, snapshot: dict | None = None) -> dict[str, str
                 files[p.relative_to(src_dir).as_posix()] = p.read_text(encoding="utf-8")
     for p in sorted((root / "doctrine").glob("*.md")):
         files[f"doctrine/{p.name}"] = p.read_text(encoding="utf-8")
+    # The method as a page of the site, beside its Markdown: a browser shows a .md file as raw text.
+    method = root / "doctrine" / "method.md"
+    if method.exists():
+        files["doctrine/method.html"] = methodpage.render(method.read_text(encoding="utf-8"))
     out_dir = root / "site"
     out_dir.mkdir(parents=True, exist_ok=True)
     for rel, txt in files.items():
