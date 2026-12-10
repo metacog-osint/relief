@@ -13,6 +13,9 @@
 <link rel="stylesheet" href="tic-fold.css">
 <link rel="stylesheet" href="tic-shell.css">
 <link rel="alternate" type="application/geo+json" title="Relief feed (GeoJSON)" href="data/feed.geojson">
+<link rel="alternate" type="application/atom+xml" title="Relief: new items and level changes" href="feeds/feed.xml">
+<link rel="alternate" type="application/feed+json" title="Relief: new items and level changes" href="feeds/feed.json">
+<link rel="alternate" type="application/atom+xml" title="Relief: unusual items only" href="feeds/unusual.xml">
 <script src="tic-time.js"></script>
 <script src="tic-nav.js" defer data-current="relief"></script>
 </head>
@@ -240,6 +243,12 @@
     <a href="data/feed.geojson">Feed (GeoJSON)</a>
     <a href="https://github.com/metacog-osint/relief">Source code</a>
     <a href="https://theintelligence.company/glossary/">Plain-language glossary</a></nav>
+  <p class="subscribe">Subscribe: <a href="feeds/feed.xml">every new item and level change</a> (Atom;
+    <a href="feeds/feed.json">JSON Feed</a>), <a href="feeds/unusual.xml">unusual items only</a>, or one source:
+    <a href="feeds/lane/ifrc.xml">IFRC appeals</a>, <a href="feeds/lane/who.xml">WHO outbreak notices</a>,
+    <a href="feeds/lane/hapi.xml">funding and needs plans</a>, <a href="feeds/lane/rw.xml">ReliefWeb disasters</a>,
+    <a href="feeds/lane/rwc.xml">ReliefWeb country reports</a>.
+    Every file is listed in <a href="feeds/index.json">feeds/index.json</a>.</p>
 </footer>
 <script src="tic-tabs.js"></script>
 <script src="tic-fold.js"></script>
