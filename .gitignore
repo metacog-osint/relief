@@ -3,3 +3,7 @@ site/
 __pycache__/
 *.pyc
 .wrangler/
+# local agent notes, kept outside the repo
+/CLAUDE.md
+/HANDOFF.md
+/GEMINI.md
