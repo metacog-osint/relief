@@ -285,7 +285,26 @@ def build_site(root: Path = ROOT, snapshot: dict | None = None) -> dict[str, str
         dest = out_dir / rel
         dest.parent.mkdir(parents=True, exist_ok=True)
         dest.write_text(txt, encoding="utf-8", newline="\n")
+    files.update(build_feeds(feed_doc, out_dir))
     return files
+
+
+FEED_LANES = ("ifrc", "who", "hapi", "rw", "rwc")
+
+
+def build_feeds(feed_doc: dict, out_dir: Path) -> dict[str, str]:
+    """Subscribable feeds (kit 0.6.36): Atom and JSON Feed of every item, one pair for the unusual ones, and one per
+    lane (the second part of the item id: ifrc, who, hapi, rw for ReliefWeb disasters, rwc for its country report counts), under site/feeds/. The lane is set on a copy,
+    so data/feed.geojson is unchanged."""
+    from tic_doctrine import feeds as tic_feeds
+    copy = json.loads(json.dumps(feed_doc))
+    for f in copy.get("features", []):
+        p = f["properties"]
+        p["feed_lane"] = p["id"].split("-")[1].lower()
+    dest = out_dir / "feeds"
+    tic_feeds.build(copy, dest, site=feed.SITE, title="Relief", by=[("lane", "feed_lane")],
+                    views=[("unusual", "tier", ["anomaly"])], known={"lane": list(FEED_LANES)})
+    return {p.relative_to(out_dir).as_posix(): p.read_text(encoding="utf-8") for p in sorted(dest.rglob("*")) if p.is_file()}
 
 
 # Links the published output may carry: the publishers' own pages and the references we cite.
@@ -295,6 +314,7 @@ ALLOWED_URL_PREFIXES = (
     "https://www.who.int/about/policies/", "https://raw.githubusercontent.com/IFRCGo/",
     "https://relief.theintelligence.company", "https://theintelligence.company",
     "https://github.com/metacog-osint/tic-doctrine", "https://creativecommons.org/",
+    "http://www.w3.org/2005/Atom", "https://jsonfeed.org/version/",
     "https://data.humdata.org/dataset/", "https://reliefweb.int/disaster/", "https://reliefweb.int/country/",
     "https://reliefweb.int/taxonomy/term/",
 )
@@ -315,8 +335,17 @@ def terms_scan(paths: list[Path], keys: dict | None = None) -> list[str]:
     errs = []
     for p in paths:
         txt = p.read_text(encoding="utf-8")
+        fields_in = txt
+        if p.suffix == ".json" and p.parent.name != "data" and "feeds" in p.parts:
+            # A JSON Feed's own top-level "description" is the feed's one-line subtitle, not ReliefWeb's field.
+            try:
+                doc = json.loads(txt)
+                doc.pop("description", None)
+                fields_in = json.dumps(doc, ensure_ascii=False)
+            except ValueError:
+                pass
         for f in RELIEFWEB_TEXT_FIELDS + HELD_FIELDS:
-            if f'"{f}"' in txt:
+            if f'"{f}"' in fields_in:
                 errs.append(f"{p.name}: field {f} is in the published output (ReliefWeb text, IPC or DTM)")
         for m in KEY_MARKERS:
             if m in txt:
@@ -387,6 +416,11 @@ def check_all(root: Path = ROOT) -> list[str]:
             json.loads(path.read_text(encoding="utf-8"), parse_constant=_refuse_constant)
         except ValueError as exc:
             errs.append(f"{path.name}: {exc}")
+    feeds_dir = root / "site" / "feeds"
+    if feeds_dir.is_dir():   # the subscribable feeds: valid files, and the same terms scan as the data
+        from tic_doctrine import feeds as tic_feeds
+        errs += [f"feeds: {e}" for e in tic_feeds.check_dir(feeds_dir)]
+        published += [p for p in sorted(feeds_dir.rglob("*")) if p.is_file()]
     errs += terms_scan(published)
     return errs
 
