@@ -488,6 +488,8 @@ class GhStoreTests(unittest.TestCase):
                 return "12 a.tar.gz\n3 b.files.json\n"
             if args[0] == "api" and args[1].endswith("/releases/tags/t"):
                 return "99\n"
+            if args[:2] == ["api", "repos/metacog-osint/tic-archive"]:
+                return "private\n"
             if args[0] == "api":
                 return "orbit-raw-2026-11\nrelief-raw-2026-11\n"
             return ""
@@ -505,6 +507,8 @@ class GhStoreTests(unittest.TestCase):
         left = dict(fail)
 
         def runner(args):
+            if args[-2:] == ["--jq", ".visibility"]:   # the private-target check before a write; not counted
+                return "private\n"
             kind = ("assets" if args[0] == "api" and "/assets" in args[-3] else
                     "lookup" if args[0] == "api" and "/releases/tags/" in args[1] else
                     "list" if args[0] == "api" else args[1])
