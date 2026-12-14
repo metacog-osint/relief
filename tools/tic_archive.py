@@ -54,10 +54,15 @@ ASSET_MARGIN = 10           # roll over before the limit
 MAX_TAR_INPUT = 1_500_000_000   # bytes of input per tar; GitHub's asset limit is 2 GiB
 NAME_RE = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 SCHEMA = "tic-archive-snapshot-1"
-# GitHub answers a read with a 5xx now and then with nothing wrong here (a 502 on the releases list failed a whole
-# run). A read that fails that way is tried again after each of these waits, in seconds.
-TRANSIENT = re.compile(r"HTTP 5\d\d")
+# GitHub now and then fails a call with nothing wrong on either side: HTTP 502 or 504, "couldn't respond in time", a
+# cancelled stream. A read that fails that way is tried again after each of these waits, in seconds.
+PASSING = re.compile(r"HTTP 5\d\d|couldn't respond|something went wrong while executing|timeout|timed out|stream error"
+                     r"|\bcancel|connection reset|unexpected EOF|TLS handshake", re.IGNORECASE)
 RETRY_WAITS = (5, 20)
+# Release tags are listed through GraphQL: a REST page of releases also carries every release's whole asset list,
+# and GitHub times out building it once releases hold hundreds of assets. `gh --paginate` follows $endCursor.
+TAGS_QUERY = ("query($owner:String!,$name:String!,$endCursor:String){repository(owner:$owner,name:$name){"
+              "releases(first:100,after:$endCursor){pageInfo{hasNextPage endCursor} nodes{tagName}}}}")
 
 
 class ArchiveError(RuntimeError):
@@ -120,9 +125,10 @@ def content_key(f: dict) -> str:
 class GhStore:
     """Release assets in a GitHub repo, through the gh CLI."""
 
-    def __init__(self, repo: str = REPO, runner=None):
+    def __init__(self, repo: str = REPO, runner=None, sleep=None):
         self.repo = repo
         self.run = runner or self._run
+        self.sleep = sleep or (lambda seconds: time.sleep(seconds))
         self._private = False
 
     def check_private(self) -> None:
@@ -131,7 +137,7 @@ class GhStore:
         redistribution. TIC_ARCHIVE_REPO can point the tool anywhere, so the target is checked, not assumed."""
         if self._private:
             return
-        vis = self.run(["api", f"repos/{self.repo}", "--jq", ".visibility"]).strip()
+        vis = self.read(["api", f"repos/{self.repo}", "--jq", ".visibility"]).strip()
         if vis != "private":
             raise ArchiveError(f"{self.repo} is not a private repository (GitHub reports visibility "
                                f"{vis or 'unknown'!r}); nothing is written to it")
@@ -141,33 +147,36 @@ class GhStore:
     def _run(args: list[str]) -> str:
         r = subprocess.run(["gh", *args], capture_output=True, text=True, encoding="utf-8", errors="replace")
         if r.returncode != 0:
-            # gh's stderr carries no secrets (it never echoes the token); trim it anyway, keeping a 5xx status
-            # that the trim would cut off, because read() decides on it.
+            # gh's stderr carries no secrets (it never echoes the token); trim it anyway, keeping the words read()
+            # decides on if the trim would cut them off.
             msg = r.stderr.strip()
-            m = TRANSIENT.search(msg)
-            status = f" [{m.group(0)}]" if m and not TRANSIENT.search(msg[:400]) else ""
-            raise ArchiveError(f"gh {args[0]} {args[1] if len(args) > 1 else ''} failed: {msg[:400]}{status}")
+            kept, m = msg[:400], PASSING.search(msg)
+            if m and not PASSING.search(kept):
+                kept += f" [{m.group(0)}]"
+            raise ArchiveError(f"gh {args[0]} {args[1] if len(args) > 1 else ''} failed: {kept}")
         return r.stdout
 
     def read(self, args: list[str], before_retry=None) -> str:
-        """A call that changes nothing on GitHub (a list, a lookup, a download), tried again when GitHub answers
-        with a 5xx: up to len(RETRY_WAITS) more times. Any other failure, and the last 5xx, is raised as it is.
-        `before_retry` runs before each new try (a download removes its partial file)."""
+        """A call that changes nothing on GitHub (a list, a lookup, a download), tried again when it fails the way
+        GitHub does for a moment (PASSING): up to len(RETRY_WAITS) more times. Any other failure (not found, not
+        allowed), and the last passing one, is raised as it is. `before_retry` runs before each new try."""
         for wait in (*RETRY_WAITS, None):
             try:
                 return self.run(args)
             except ArchiveError as e:
-                m = TRANSIENT.search(str(e))
+                m = PASSING.search(str(e))
                 if wait is None or not m:
                     raise
-                log(f"gh {args[0]}: GitHub answered {m.group(0)}; trying again in {wait} s")
+                log(f"gh {args[0]}: GitHub failed for a moment ({m.group(0)}); trying again in {wait} s")
                 if before_retry:
                     before_retry()
-                time.sleep(wait)
+                self.sleep(wait)
         raise AssertionError("unreachable")
 
     def tags(self, prefix: str) -> list[str]:
-        out = self.read(["api", "--paginate", f"repos/{self.repo}/releases?per_page=100", "--jq", ".[].tag_name"])
+        owner, _, name = self.repo.partition("/")
+        out = self.read(["api", "graphql", "--paginate", "-f", f"owner={owner}", "-f", f"name={name}",
+                         "-f", f"query={TAGS_QUERY}", "--jq", ".data.repository.releases.nodes[].tagName"])
         return sorted(t for t in out.split() if t.startswith(prefix))
 
     def assets(self, tag: str) -> dict[str, int]:
@@ -189,14 +198,14 @@ class GhStore:
                           "TIC private archive (tools/tic_archive.py). Licence-restricted: never redistribute."])
                 return
             except ArchiveError as e:
-                # Two runs may race to create the same month's release, and a 5xx may hide a release that was
-                # made: if it exists now, carry on. Otherwise a 5xx is tried again, and anything else is raised.
+                # Two runs may race to create the same month's release, and a failed reply may hide a release that
+                # was made: if it exists now, carry on. Otherwise a passing failure is tried again.
                 if tag in self.tags(tag):
                     return
-                if wait is None or not TRANSIENT.search(str(e)):
+                if wait is None or not PASSING.search(str(e)):
                     raise
-                log(f"gh release create: GitHub answered a 5xx; trying again in {wait} s")
-                time.sleep(wait)
+                log(f"gh release create: GitHub failed for a moment; trying again in {wait} s")
+                self.sleep(wait)
 
     def upload(self, tag: str, paths: list[Path]) -> None:
         self.check_private()
@@ -204,8 +213,15 @@ class GhStore:
 
     def download(self, tag: str, name: str, dest_dir: Path) -> Path:
         got = Path(dest_dir) / name
-        self.read(["release", "download", tag, "-R", self.repo, "-p", name, "-D", str(dest_dir)],
-                  before_retry=lambda: got.unlink(missing_ok=True))
+        args = ["release", "download", tag, "-R", self.repo, "-p", name, "-D", str(dest_dir)]
+
+        def fresh_folder():   # gh will not write over the part a failed try left, so each new try has its own folder
+            args[-1] = tempfile.mkdtemp(prefix="retry-", dir=dest_dir)
+
+        self.read(args, before_retry=fresh_folder)
+        if args[-1] != str(dest_dir):
+            os.replace(Path(args[-1]) / name, got)
+            os.rmdir(args[-1])
         return got
 
 
@@ -608,21 +624,24 @@ class Archive:
                 members.setdefault(f["member"], []).append((out, f["sha256"]))
             for (release, asset), members in wanted.items():
                 left = dict(members)
-                with tarfile.open(self.store.download(release, asset, work), "r|gz") as tf:
-                    for ti in tf:
-                        outs = left.pop(ti.name, None)
-                        if outs is None:
-                            continue
-                        r = tf.extractfile(ti)
-                        data = r.read() if r else b""
-                        digest = hashlib.sha256(data).hexdigest()
-                        for out, sha in outs:
-                            if digest != sha:
-                                raise ArchiveError(f"sha256 mismatch for a member of {asset}")
-                            out.parent.mkdir(parents=True, exist_ok=True)
-                            out.write_bytes(data)
-                        if not left:
-                            break
+                try:
+                    with tarfile.open(self.store.download(release, asset, work), "r|gz") as tf:
+                        for ti in tf:
+                            outs = left.pop(ti.name, None)
+                            if outs is None:
+                                continue
+                            r = tf.extractfile(ti)
+                            data = r.read() if r else b""
+                            digest = hashlib.sha256(data).hexdigest()
+                            for out, sha in outs:
+                                if digest != sha:
+                                    raise ArchiveError(f"sha256 mismatch for a member of {asset}")
+                                out.parent.mkdir(parents=True, exist_ok=True)
+                                out.write_bytes(data)
+                            if not left:
+                                break
+                except (tarfile.TarError, EOFError, zlib.error) as e:   # a truncated or corrupt stream
+                    raise ArchiveError(f"cannot read {asset}: {e}") from e
                 if left:
                     raise ArchiveError(f"{len(left)} member(s) missing from {asset}")
         log(f"restored snapshot {doc['stamp']} of {self.prefix}*: {len(doc['files'])} files")
