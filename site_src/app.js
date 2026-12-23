@@ -45,6 +45,7 @@
     reliefweb: ["Listed by ReliefWeb", "A disaster as ReliefWeb lists it, with its status. Status reported, source grade A2; outside the event ladder."],
     count: ["Measured", "Relief's own count, set against the place's own past. Status assessed; outside the event ladder."],
     price: ["Measured", "Relief's own medians of WFP's market prices, against the month before. Status assessed; outside the event ladder."],
+    ecdc: ["Official listing", "ECDC's own entry for an outbreak it follows, often relaying a national authority's or WHO's report. Status reported, source grade A2; outside the event ladder."],
     index: ["Published index", "ACAPS's own INFORM Severity score, set by Relief against the country's past year. Status reported, source grade A2; outside the event ladder."]
   };
   function checked(kind) {
@@ -72,7 +73,7 @@
     document.getElementById(ids.near).innerHTML = near.length ? body(near, false) : "";
   }
 
-  var S, NAMES, appeals = [], notices = [], plans = [], disasters = [], prices = [], scores = [], filtered = [];
+  var S, NAMES, appeals = [], notices = [], events = [], plans = [], disasters = [], prices = [], scores = [], filtered = [];
   function cname(c) { return NAMES[c] || c; }
 
   // "Current": IFRC marks it Active and its end date has not passed. IFRC keeps many appeals Active long after
@@ -204,6 +205,19 @@
         return prior[c] === 0 ? '<span class="badge badge-warn">' + esc(cname(c)) + ": first</span>" : esc(cname(c) + ": " + prior[c]);
       }).join(" ") : '<span class="muted">–</span>';
       return '<tr id="' + esc(n.id) + '"><td>' + esc(day(n.published_day)) + "</td><td>" + link(n.url, n.disease) + "</td><td>" + esc(where) + "</td><td>" + pr + "</td><td>" + checked("who") + "</td></tr>";
+    }).join("") + "</tbody>";
+  }
+
+  // ECDC's public health events, type Outbreaks: one row per event, its latest update first. No indicator.
+  function ecdcTable() {
+    var head = "<thead><tr><th scope='col'>Latest update</th><th scope='col'>Outbreak</th><th scope='col'>Place</th>" +
+      "<th scope='col' title='ECDC marks an event Active; others show no status'>Status</th>" +
+      "<th scope='col' title='Updates on ECDC&#39;s listing, and the first one read'>Updates</th>" + CHECK_TH + "</tr></thead>";
+    document.getElementById("ecdc").innerHTML = head + "<tbody>" + events.map(function (e) {
+      var where = (e.countries || []).map(cname).concat(e.regions || []).join(", ") || e.place || "no place stated";
+      var since = e.updates > 1 ? " <span class='muted small'>since " + esc(day(e.first_update_day)) + (e.first_update_complete ? "" : " or before") + "</span>" : "";
+      return '<tr id="' + esc(e.id) + '"><td>' + esc(day(e.latest_update_day)) + "</td><td>" + link(e.url, e.disease) + "</td><td>" + esc(where) +
+        "</td><td>" + esc(e.status || "") + "</td><td>" + esc(num(e.updates)) + since + "</td><td>" + checked("ecdc") + "</td></tr>";
     }).join("") + "</tbody>";
   }
 
@@ -360,7 +374,7 @@
   }
 
   function lanes() {
-    var label = { ifrc: "IFRC GO appeals", who: "WHO Disease Outbreak News", hapi: "HDX HAPI (OCHA FTS funding, OCHA HPC needs)", reliefweb: "ReliefWeb disasters and report counts", foodprices: "HDX HAPI (WFP market food prices)", severity: "INFORM Severity Index (ACAPS, on HDX)" };
+    var label = { ifrc: "IFRC GO appeals", who: "WHO Disease Outbreak News", hapi: "HDX HAPI (OCHA FTS funding, OCHA HPC needs)", reliefweb: "ReliefWeb disasters and report counts", foodprices: "HDX HAPI (WFP market food prices)", severity: "INFORM Severity Index (ACAPS, on HDX)", ecdc: "ECDC public health events" };
     document.getElementById("lanes").innerHTML = "<ul class='small'>" + Object.keys(S.lanes).map(function (k) {
       var l = S.lanes[k];
       var st = l.status === "ok" ? "read " + when(l.fetched_at) + ", " + num(l.items) + " items" :
@@ -370,7 +384,7 @@
   }
 
   function render() {
-    tiles(); reading(); drawMap(); unusual(); funding(); whoTable(); planTable(); rwTables(); foodTable(); severityTable(); applyFilters(); lanes();
+    tiles(); reading(); drawMap(); unusual(); funding(); whoTable(); ecdcTable(); planTable(); rwTables(); foodTable(); severityTable(); applyFilters(); lanes();
     document.getElementById("asof").textContent = "Collected " + when(S.generated_at) + " · method " + S.method_version;
     if (location.hash) { var el = document.getElementById(location.hash.slice(1)); if (el) { el.scrollIntoView(); } }
   }
@@ -381,6 +395,7 @@
     S.recent_from = g.toISOString().slice(0, 10);
     appeals = S.items.filter(function (i) { return i.lane === "ifrc"; });
     notices = S.items.filter(function (i) { return i.lane === "who"; });
+    events = S.items.filter(function (i) { return i.lane === "ecdc"; });
     plans = S.items.filter(function (i) { return i.lane === "hapi"; });
     disasters = S.items.filter(function (i) { return i.lane === "reliefweb" && i.record === "disaster"; });
     prices = S.items.filter(function (i) { return i.lane === "foodprices"; });

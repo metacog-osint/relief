@@ -115,6 +115,15 @@
       "series": [
         "inform_severity"
       ]
+    },
+    {
+      "id": "RL-PIR-8",
+      "type": "pir",
+      "parent": "RL-REQ-1",
+      "question": "Which outbreaks is ECDC following in its public health events, in which countries, and how recently has it updated each?",
+      "series": [
+        "ecdc_events"
+      ]
     }
   ]
 }

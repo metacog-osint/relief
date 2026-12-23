@@ -56,6 +56,7 @@ ALIASES = {
     "hong kong sar": "HK", "china, hong kong sar": "HK", "hong kong": "HK",
     "taiwan": "TW",
     "kosovo": "XK",
+    "england": "GB", "scotland": "GB", "wales": "GB",   # ECDC's titles name the UK's nations
     # French overseas departments, which WHO names on their own. The kit has no label point for them, so
     # TERRITORY_POINTS below gives one (each department's prefecture, rounded).
     "la reunion": "RE", "reunion": "RE", "mayotte": "YT", "guadeloupe": "GP", "martinique": "MQ",

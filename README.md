@@ -1,11 +1,13 @@
 # Relief
 
-Part of The Intelligence Company's suite of public monitoring programs. It reads six publishers' own records:
+Part of The Intelligence Company's suite of public monitoring programs. It reads seven publishers' own records:
 
 - **IFRC appeals** (IFRC GO): Emergency Appeals and DREF allocations, with how much is funded and how unusual
   each country's count of emergencies newly under appeal is against its own ten-year record.
 - **WHO Disease Outbreak News**: the notices WHO published in the last 12 months, with the disease and place read
   from WHO's title and a link to the notice.
+- **ECDC outbreaks**: the outbreaks the European Centre for Disease Prevention and Control lists among its public
+  health events, one per event updated in the last 12 months, with ECDC's status, update count and a link.
 - **UN-coordinated plans** (OCHA FTS and OCHA's Humanitarian Programme Cycle, through the HDX Humanitarian API):
   each plan's requirements and reported funding for each country this year, and the people in need it counts,
   against last year's plan.
