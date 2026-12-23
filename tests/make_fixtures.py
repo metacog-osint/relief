@@ -17,6 +17,9 @@ markets each, the resource they cite and the dataset's licence id. INFORM Severi
 monthly workbooks cut to the country sheet's rows for 32 countries (the three that meet RL-IND-6 in December 2026,
 then the first others), written again as small workbooks
 (tests/xlsx_fixture.py), and the catalogue reply cut to the licence id and each workbook's name, id, link and time.
+ECDC public health events (CC BY 4.0, third-party content excluded): one listing page rebuilt from the cards of the
+last read dated up to ECDC_UNTIL (so none is after the tests' clock), at most ECDC_COUNT, with each card's summary
+replaced by a marker; badges, titles, dates and links are real.
 """
 from __future__ import annotations
 
@@ -197,12 +200,48 @@ def reliefweb_fixtures() -> None:
     print(f"fixtures: ReliefWeb {len(dis['data'])} disasters, 2 report-count replies")
 
 
+ECDC_UNTIL = "2026-11-15"
+ECDC_COUNT = 40
+
+
+def ecdc_fixtures() -> None:
+    import re
+    rows = [json.loads(line) for line in (RAW / "index.jsonl").read_text(encoding="utf-8").splitlines()]
+    seen, cards, paths = set(), [], set()
+    for r in rows:
+        if r["source_id"] != "ecdc-events" or r["sha256"] in seen:
+            continue
+        seen.add(r["sha256"])
+        f = RAW / "ecdc-events" / f"{r['sha256'][:12]}.html.gz"
+        if not f.exists():
+            continue
+        t = gzip.decompress(f.read_bytes()).decode("utf-8")
+        for m in re.finditer(r'<div[^>]*class="ecdc-card[ "][^>]*>.*?(?=<div[^>]*class="ecdc-card[ "]|<nav|</main>)', t, re.S):
+            c = m.group(0)
+            day = re.search(r"/en/public-health-events/[^/\"]+/(\d{4}-\d{2}-\d{2})", c)
+            if not day or day.group(1) > ECDC_UNTIL:
+                continue
+            c = re.sub(r'(<div class="wysiwyg-content clearfix">).*?(</div>)', r"\1[fixture: ECDC summary removed]\2", c,
+                       flags=re.S)
+            c = re.sub(r"\s*\n\s*", "\n", c)   # the listing's indentation and blank lines, not its content
+            path = re.search(r'href="(/en/public-health-events/[^"]+)"', c).group(1)
+            if path not in paths:
+                paths.add(path)
+                cards.append(c)
+    cards.sort(key=lambda c: re.search(r"/(\d{4}-\d{2}-\d{2})\"", c).group(1), reverse=True)
+    cards = cards[:ECDC_COUNT]
+    page = ('<!DOCTYPE html><html><body><main><p>' + f"{len(cards)} results</p>\n" + "\n".join(cards)
+            + "</main></body></html>\n")
+    (OUT / "ecdc_p0.html").write_text(page, encoding="utf-8", newline="\n")
+    print(f"fixtures: ECDC {len(cards)} listing entries")
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--only", nargs="*", choices=["ifrc", "who", "hapi", "reliefweb", "foodprices", "severity"])
+    ap.add_argument("--only", nargs="*", choices=["ifrc", "who", "hapi", "reliefweb", "foodprices", "severity", "ecdc"])
     args = ap.parse_args()
     OUT.mkdir(parents=True, exist_ok=True)
-    only = set(args.only or ["ifrc", "who", "hapi", "reliefweb", "foodprices", "severity"])
+    only = set(args.only or ["ifrc", "who", "hapi", "reliefweb", "foodprices", "severity", "ecdc"])
     if "hapi" in only:
         hapi_fixtures()
     if "reliefweb" in only:
@@ -211,6 +250,8 @@ def main() -> None:
         foodprices_fixtures()
     if "severity" in only:
         severity_fixtures()
+    if "ecdc" in only:
+        ecdc_fixtures()
     if not only & {"ifrc", "who"}:
         return
     active = json.loads(latest("ifrc-go-appeals", "status=0"))

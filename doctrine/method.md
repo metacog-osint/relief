@@ -1,7 +1,7 @@
-# Method: Relief, relief-0.7
+# Method: Relief, relief-0.8
 
 ## What it measures
-Six publishers' own records, read each run from their public APIs and HDX (three of them with a key):
+Seven publishers' own records, read each run from their public APIs, HDX and ECDC's listing page (three of them with a key):
 
 - **IFRC appeals** (IFRC GO). Every Emergency Appeal and DREF allocation the IFRC marks Active, plus any appeal
   that started in the last 90 days: hazard, country, amounts requested and funded (Swiss francs, as IFRC states
@@ -30,6 +30,12 @@ Six publishers' own records, read each run from their public APIs and HDX (three
   the name, not a field IFRC publishes.
 - **WHO outbreak notices** (Disease Outbreak News). Every notice WHO published in the last 365 days: the disease
   and place read from WHO's title, the countries and WHO regions named, the date and a link.
+- **ECDC outbreaks** (public health events). ECDC's listing of the outbreaks it follows through epidemic
+  intelligence, type Outbreaks, active and not, newest first, read page by page back to a year before. Each entry is
+  one update of an event, under an event id that stays the same across updates; Relief groups them and publishes one
+  item per event updated in the last 365 days: ECDC's latest title, the disease and place read from it, the
+  countries named, ECDC's status (ECDC marks active events; others show none), the latest and first update dates
+  read and the number of updates, and a link to the latest update.
 - **UN-coordinated plans** (OCHA's Financial Tracking Service, through the HDX Humanitarian API). Each plan or
   appeal for each country this year (response plans, flash appeals, regional plans): what it requires and the
   funding reported against it, in US dollars, with last year's plan of the same type for that country. FTS's "Not
@@ -120,6 +126,10 @@ meets one of RL-IND-1 to RL-IND-6 below: unusual for that place against its own 
   (RL-ASM-6). Reports with no single main country (ReliefWeb's "World") are counted apart.
 - A WHO notice dates WHO's publication, often weeks after the member state notified WHO. The notice text is not
   kept, under WHO's terms, so the notification date is on WHO's page only.
+- An ECDC entry is ECDC's own listing of an event it follows, often relaying a report first made by a national
+  authority or WHO, so it dates ECDC's update, not the event's onset. ECDC's listing has no indicator in Relief yet:
+  every ECDC item is routine. When the read does not reach an event's first update (ECDC has followed some since
+  2020), the item has no `event_start` and its summary says so.
 
 - An INFORM Severity score is ACAPS's composite of 31 indicators of a crisis's impact, the conditions of the
   people affected and its complexity. It ranks how severe crises are against each other; it is not a count of
@@ -134,6 +144,11 @@ meets one of RL-IND-1 to RL-IND-6 below: unusual for that place against its own 
 - WHO: extracts for research with acknowledgement, not for commercial use; substantial portions need written
   permission. Only the title, date, place and link are published. The check fails the build if any notice body
   field reaches the site.
+- ECDC: its intellectual property notice (read 23 Dec 2026) licenses ECDC's own web content under CC BY 4.0, with
+  credit to ECDC, a note of changes and a link to the licence; third-party content is excluded. Relief keeps the
+  title, status, dates, event id and link of each entry, groups the entries by event and reads the place from the
+  title; the summary under each entry is never kept, and `check` fails the build if ECDC's listing markup reaches the
+  site.
 - HDX HAPI: HAPI's terms set no data licence of their own; each HDX dataset's licence governs. The funding (OCHA FTS)
   and needs (OCHA HPC) datasets are CC BY-IGO 3.0. Each dataset's licence is read from HDX's catalogue every run, and
   a row is published only when it is an open licence; if the catalogue cannot be read, the licence recorded on 18
@@ -172,7 +187,8 @@ notice's publication date (midnight UTC, never after the feed's time). Verified 
 nothing about the size of the need or the outbreak.
 
 Outside the ladder, with no member: HAPI plans and needs (`RL-HAPI-*`), ReliefWeb's counts (`RL-RWC-*`), WFP food
-prices (`RL-FP-*`) and INFORM Severity scores (`RL-SEV-*`), which are measurements, and ReliefWeb's disaster records (`RL-RW-*`), which index other publishers' reports (an aggregator is
+prices (`RL-FP-*`) and INFORM Severity scores (`RL-SEV-*`), which are measurements, ECDC's outbreak entries
+(`RL-ECDC-*`), which often relay another authority's report and whose origins Relief does not read, and ReliefWeb's disaster records (`RL-RW-*`), which index other publishers' reports (an aggregator is
 not an origin) and whose origins Relief does not read. `check` recomputes the member from each item's own fields.
 
 ## Next lanes (planned)
@@ -181,6 +197,8 @@ map; UNHCR refugee figures and the INFORM Risk index (both open licences, in HAP
 forbid redistribution).
 
 ## Change log
+- relief-0.8 (23 Dec 2026): ECDC outbreak lane (`RL-ECDC-*`, one item per event from ECDC's public health events
+  listing), no indicator.
 - relief-0.7 (23 Dec 2026): INFORM Severity lane (`RL-SEV-*`, one item per country) and RL-IND-6 (a score of at
   least 6 above the country's highest in the year before, HDX Signals' rule).
 - relief-0.6 (23 Dec 2026): WFP food-price lane through HDX HAPI (`RL-FP-*`, one item per country) and RL-IND-5

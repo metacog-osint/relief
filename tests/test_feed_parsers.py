@@ -317,7 +317,7 @@ class MalformedReplyInCollect(unittest.TestCase):
         self.assertEqual(second["archive"].get("who"), None, "a failed lane adds nothing to the archive")
         self.assertEqual({k: v["status"] for k, v in second["lanes"].items() if k != "who"},
                          {"ifrc": "ok", "hapi": "ok", "reliefweb": "ok", "foodprices": "ok",
-                          "severity": "ok"})
+                          "severity": "ok", "ecdc": "ok"})
         cli.build_site(self.tmp)
         self.assertEqual(cli.check_all(self.tmp), [])
 

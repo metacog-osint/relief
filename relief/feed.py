@@ -38,12 +38,13 @@ from . import places  # noqa: E402
 PROGRAM = "relief"
 NAME = "Relief"
 SITE = "https://relief.theintelligence.company"  # planned address; no DNS or Pages project yet
-METHOD = "relief-0.7"  # 0.2: RL-IND-1/2 (16 Nov 2026); 0.3: HAPI and ReliefWeb lanes, RL-IND-3/4 (18 Nov);
+METHOD = "relief-0.8"  # 0.2: RL-IND-1/2 (16 Nov 2026); 0.3: HAPI and ReliefWeb lanes, RL-IND-3/4 (18 Nov);
 #                        0.4: regional and global IFRC appeals placed by their emergency's countries (26 Nov);
 #                        0.5: RL-IND-1 counts emergencies, not appeals; anticipatory allocations tagged; an appeal
 #                        whose GO country is missing or contradicted by its name is placed by its code (9 Dec);
 #                        0.6: WFP food-price lane and RL-IND-5 (23 Dec);
-#                        0.7: INFORM Severity lane and RL-IND-6 (23 Dec)
+#                        0.7: INFORM Severity lane and RL-IND-6 (23 Dec);
+#                        0.8: ECDC public health events lane, no indicator (23 Dec)
 LANGUAGE_KEY = "https://github.com/metacog-osint/tic-doctrine/blob/main/docs/language-key.md"
 CONTRACT_REV = "2.2"  # feed contract revision 2.2; last_change is filled by the kit's history step
 
@@ -102,9 +103,18 @@ SOURCES["severity"] = {
     "independence_group": "acaps", "source_type": "humanitarian analysis organisation (composite index)",
     "descriptor": "ACAPS's monthly INFORM Severity Index for a country's humanitarian crisis: a 1 to 10 composite "
                   "of the crisis's impact, the conditions of the people affected and its complexity."}
+SOURCES["ecdc"] = {
+    "id": "ecdc-events", "publisher": "European Centre for Disease Prevention and Control (ECDC), public health events",
+    "licence": "CC BY 4.0 (ECDC intellectual property notice): credit ECDC, link the licence, say what was changed; "
+               "title, status, dates and link only, no entry text",
+    "licence_url": "https://creativecommons.org/licenses/by/4.0/",
+    "independence_group": "ecdc", "source_type": "official notice (EU agency, epidemic intelligence)",
+    "descriptor": "ECDC's listing of an outbreak it follows through epidemic intelligence, updated as the event "
+                  "develops: often a report first made by a national public health authority or WHO."}
 REQUIREMENT = {"ifrc": ["RL-PIR-1", "RL-PIR-2", "RL-EEI-1"], "who": ["RL-PIR-3"],
                "hapi": ["RL-PIR-4", "RL-EEI-2"], "reliefweb": ["RL-PIR-5", "RL-EEI-3"],
-               "foodprices": ["RL-PIR-6", "RL-EEI-4"], "severity": ["RL-PIR-7", "RL-EEI-5"]}
+               "foodprices": ["RL-PIR-6", "RL-EEI-4"], "severity": ["RL-PIR-7", "RL-EEI-5"],
+               "ecdc": ["RL-PIR-8"]}
 
 
 # Thresholds set 16 Nov 2026.
@@ -174,6 +184,8 @@ def ind6(sv: dict | None) -> bool:
 
 def rule(lane: str, r: dict, generated: str) -> dict | None:
     """The anomaly a record meets, or None. `r` is a collected record (or an item's equivalent fields)."""
+    if lane == "ecdc":   # ECDC's events carry no indicator yet: every item is routine
+        return None
     if lane == "severity":
         sv = r.get("severity")
         if not ind6(sv):
@@ -471,8 +483,29 @@ def sev_summary(r: dict) -> str:
     return " ".join(bits)
 
 
+def ecdc_title(r: dict) -> str:
+    return f"ECDC outbreak entry: {r['title']}"
+
+
+def ecdc_summary(r: dict) -> str:
+    where = ", ".join([_name(c) for c in r["countries"]] + r["regions"]) or r.get("place") or "no place stated"
+    n = r.get("updates") or 1
+    bits = [f"ECDC lists this outbreak among its public health events: {r['disease']}, {where}. "
+            f"Status {(r.get('status') or 'not stated').lower()}; latest update {_day_text(r['latest_update_day'])}."]
+    if n > 1:
+        bits.append(f"{n} updates since {_day_text(r['first_update_day'])}"
+                    + ("." if r.get("first_update_complete") else " (the read does not reach the first)."))
+    else:
+        bits.append("One update so far.")
+    bits.append("ECDC follows events through epidemic intelligence; an entry often relays a national authority's or "
+                "WHO's report.")
+    return " ".join(bits)
+
+
 def summary(r: dict, generated: str) -> str:
     lane = r["lane"]
+    if lane == "ecdc":
+        return ecdc_summary(r)
     if lane == "severity":
         return sev_summary(r)
     if lane == "foodprices":
@@ -511,7 +544,8 @@ def event_times(r: dict) -> dict:
                   "hapi": (r.get("period_start"), r.get("period_end")),
                   "reliefweb": (r.get("event_day") or r.get("created_day"), None),
                   "foodprices": (r.get("period_start"), None),
-                  "severity": (r.get("period_start"), None)}[lane]
+                  "severity": (r.get("period_start"), None),
+                  "ecdc": (r.get("first_update_day") if r.get("first_update_complete") else None, None)}[lane]
     if not start:
         return {}
     out = {"event_start": _midnight(start), "event_time_precision": "day"}
@@ -680,6 +714,22 @@ def feature(r: dict, generated: str) -> dict:
         if not _utc(fs.get("updated")):
             props["data_as_of_precision"] = "day"
         geom = _geometry([r["country"]])
+    elif lane == "ecdc":
+        src["title"] = r["title"]
+        src["published_at"] = f"{r['latest_update_day']}T00:00:00Z"
+        props = {**common,
+                 "title": ecdc_title(r),
+                 "summary": ecdc_summary(r),
+                 "data_as_of": f"{r['latest_update_day']}T00:00:00Z",
+                 "data_as_of_precision": "day",
+                 "countries": r["countries"],
+                 "precision_class": "country" if r["countries"] else "none",
+                 "coverage_fraction": 1.0 if r["place_parsed"] else 0.0,
+                 "sources": [src],
+                 "ecdc_event": {k: r.get(k) for k in ("event_id", "disease", "place", "regions", "place_unread",
+                                                      "status", "event_type", "latest_update_day",
+                                                      "first_update_day", "first_update_complete", "updates")}}
+        geom = _geometry(r["countries"])
     elif lane == "reliefweb":
         src["title"] = rw_title(r)
         props = {**common,
@@ -736,7 +786,8 @@ def health(lanes: dict, records: list[dict]) -> dict:
              "hapi": lambda: _day_only((r.get("funding_source") or {}).get("updated")),
              "reliefweb": lambda: _day_only(r.get("changed_at")),
              "foodprices": lambda: _day_only((r.get("source") or {}).get("updated")),
-             "severity": lambda: _day_only((r.get("source") or {}).get("updated"))}[r["lane"]]()
+             "severity": lambda: _day_only((r.get("source") or {}).get("updated")),
+             "ecdc": lambda: r.get("latest_update_day")}[r["lane"]]()
         if d and d > newest.get(r["lane"], ""):
             newest[r["lane"]] = d
     out = {}
@@ -782,14 +833,15 @@ def build_feed(records: list[dict], generated: str, health_record: dict | None =
                     "published, with Relief's shares and changes added; WFP market prices via HDX HAPI, CC BY-IGO "
                     "3.0, Relief's national medians and month-on-month changes, not the market prices; INFORM Severity "
                     "Index (ACAPS for INFORM) via HDX, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), "
-                    "scores as published, with the year before's highest added; ReliefWeb, counts, ids, dates and "
+                    "scores as published, with the year before's highest added; ECDC public health events, CC BY 4.0, "
+                    "title, status, dates and link only, no entry text; ReliefWeb, counts, ids, dates and "
                     "links only."),
         "attribution": ("Relief, The Intelligence Company. Sources: IFRC GO "
                         "(International Federation of Red Cross and Red Crescent Societies); WHO Disease Outbreak "
                         "News (World Health Organization); OCHA Financial Tracking Service and OCHA Humanitarian "
                         "Programme Cycle, and WFP market monitoring, via the HDX Humanitarian API (OCHA Centre for "
                         "Humanitarian Data); INFORM Severity Index (INFORM; ACAPS, European Commission JRC), via "
-                        "HDX; ReliefWeb (OCHA)."),
+                        "HDX; European Centre for Disease Prevention and Control (ECDC); ReliefWeb (OCHA)."),
         "language_key": LANGUAGE_KEY,
         "note": ("Measurements and publishers' reports only: no probability, no warning. Tier anomaly marks a "
                  "count unusual for that place against its own past (RL-IND-1 to RL-IND-4), a sharp monthly rise in food prices (RL-IND-5) or a country's INFORM Severity score above its past year (RL-IND-6), not a warning. IFRC appeals show where the "

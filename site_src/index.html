@@ -162,6 +162,14 @@
         the two years before (indicator RL-IND-2): unusual for the place, not a warning.</p></div>
     <div class="scroll"><table id="who" data-tic-fold data-tic-fold-find></table></div>
   </section>
+  <section class="card" aria-labelledby="ecdc-h">
+    <div class="card-head"><h2 id="ecdc-h">Outbreaks ECDC is following, updated in the last 12 months</h2>
+      <p class="muted small">The European Centre for Disease Prevention and Control lists the outbreaks it follows
+        through epidemic intelligence and updates the list daily. One row per event: ECDC's latest update, the disease
+        and place read from its title, ECDC's status, and how many updates it has posted, with a link to the latest.
+        An entry often relays a national authority's or WHO's report. Nothing here is marked unusual.</p></div>
+    <div class="scroll"><table id="ecdc" data-tic-fold data-tic-fold-find></table></div>
+  </section>
 
   </div>
   <div id="sec-plans" data-tab-label="Plans">
@@ -249,6 +257,11 @@
           <tr><td>WHO</td><td>The Disease Outbreak News API: the last 200 notices; the last 12 months are shown</td><td>Extracts
             for research with acknowledgement, not for commercial use. Title, date and link only; no notice text is kept.
             Source: World Health Organization</td></tr>
+          <tr><td>ECDC</td><td>Its public health events listing, type Outbreaks, newest first, back to a year before;
+            the updates are grouped by event</td><td>CC BY 4.0 (<a href="https://creativecommons.org/licenses/by/4.0/" rel="noopener">licence</a>;
+            <a href="https://www.ecdc.europa.eu/en/ecdc-intellectual-property-notices" rel="noopener">ECDC's notice</a>):
+            title, status, dates, update count and link only; no entry text is kept. Relief groups the updates by event
+            and reads the place from the title. Source: European Centre for Disease Prevention and Control</td></tr>
           <tr><td>OCHA (FTS and the Humanitarian Programme Cycle), through HDX HAPI</td><td>The HDX Humanitarian API: plan
             requirements and funding (FTS), and each country's intersectoral people in need and targeted; each dataset's
             licence is read from HDX every run</td><td>CC BY-IGO 3.0 (<a href="https://creativecommons.org/licenses/by/3.0/igo/" rel="noopener">licence</a>):
@@ -297,7 +310,7 @@
     <a href="feeds/feed.json">JSON Feed</a>), <a href="feeds/unusual.xml">unusual items only</a>, or one source:
     <a href="feeds/lane/ifrc.xml">IFRC appeals</a>, <a href="feeds/lane/who.xml">WHO outbreak notices</a>,
     <a href="feeds/lane/hapi.xml">funding and needs plans</a>, <a href="feeds/lane/rw.xml">ReliefWeb disasters</a>,
-    <a href="feeds/lane/rwc.xml">ReliefWeb country reports</a>, <a href="feeds/lane/fp.xml">food prices</a>, <a href="feeds/lane/sev.xml">INFORM Severity</a>.
+    <a href="feeds/lane/rwc.xml">ReliefWeb country reports</a>, <a href="feeds/lane/fp.xml">food prices</a>, <a href="feeds/lane/sev.xml">INFORM Severity</a>, <a href="feeds/lane/ecdc.xml">ECDC outbreaks</a>.
     Every file is listed in <a href="feeds/index.json">feeds/index.json</a>.</p>
 </footer>
 <script src="tic-tabs.js"></script>

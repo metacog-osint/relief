@@ -94,6 +94,15 @@
       "url": "https://dtm.iom.int/terms-and-conditions",
       "licence": "Terms forbid redistribution and derivative works: link only. HAPI's idps endpoint carries DTM data under the same terms (HDX dataset global-iom-dtm-from-api, licence Other, read 18 Nov 2026), so it is not read",
       "use": "link"
+    },
+    {
+      "id": "ecdc-events",
+      "name": "ECDC public health events (www.ecdc.europa.eu/en/public-health-events), type Outbreaks, 50 a page, newest first",
+      "url": "https://www.ecdc.europa.eu/en/public-health-events",
+      "licence": "CC BY 4.0 (ECDC intellectual property notice, read 23 Dec 2026): ECDC's own content may be reproduced and adapted with credit to ECDC, a note of changes and a link to the licence; third-party content is excluded. Published: event id, title, status, dates, update count, place read from the title, and a link; no entry text",
+      "use": "ingest",
+      "grade": "A2",
+      "independence_group": "ecdc"
     }
   ]
 }

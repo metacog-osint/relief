@@ -24,19 +24,19 @@ import re
 import sys
 import time
 import urllib.parse
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "doctrine" / "kit" / "python"))
 
-from relief import (archive, feed, fetch, foodprices, hapi, ifrc, methodpage, reliefweb, severity,  # noqa: E402
+from relief import (archive, ecdc, feed, fetch, foodprices, hapi, ifrc, methodpage, reliefweb, severity,  # noqa: E402
                     who_don, worldmap)
 from tic_doctrine import contract, registers  # noqa: E402
 from tic_doctrine.lint import check_header  # noqa: E402
 
-LANES = ["ifrc", "who", "hapi", "reliefweb", "foodprices", "severity"]
+LANES = ["ifrc", "who", "hapi", "reliefweb", "foodprices", "severity", "ecdc"]
 KEY_NAMES = (hapi.KEY_ENV, reliefweb.KEY_ENV)
 
 
@@ -106,6 +106,31 @@ def _lane_who(raw_dir, now, getter, keys, previous=None):
         raise ValueError(f"WHO DON read only {len(values)} notices")
     records, extra = who_don.build(values, _today(now))
     return {"records": records, "extra": extra, "archive": who_don.all_records(values)}, recs
+
+
+def _lane_ecdc(raw_dir, now, getter, keys, previous=None):
+    """ECDC's public health events listing, type Outbreaks, newest first, page by page until a page reaches past the
+    publishing window, ECDC's stated total is read, or MAX_PAGES (about 1 call a second)."""
+    cutoff = (_today(now) - timedelta(days=ecdc.PUBLISH_DAYS)).isoformat()
+    entries, recs, total = [], [], None
+    for page in range(ecdc.MAX_PAGES):
+        if page and getter is None:
+            time.sleep(1.1)
+        body, rec = fetch.fetch("ecdc-events", ecdc.LIST_URL.format(page=page), raw_dir, "html", timeout=90,
+                                getter=getter, gz=True)
+        recs.append(rec)
+        got, stated = ecdc.parse_page(body)
+        total = stated if stated is not None else total
+        entries += got
+        if len(got) < ecdc.PER_PAGE or (total is not None and len(entries) >= total) \
+                or min((e["update_day"] for e in got), default="") < cutoff:
+            break
+    if len(entries) < ecdc.MIN_ENTRIES:
+        raise ValueError(f"ECDC's listing gave only {len(entries)} outbreak entries")
+    complete = total is not None and len(entries) >= total
+    records, extra = ecdc.build(entries, _today(now), complete)
+    extra["stated_total"] = total
+    return {"records": records, "extra": extra}, recs
 
 
 def _hapi_pages(url_t, raw_dir, getter, headers, max_pages=10, **fmt):
@@ -258,7 +283,7 @@ def _lane_reliefweb(raw_dir, now, getter, keys, previous=None):
 # Each lane: (raw_dir, now, getter, keys, previous) -> (result, fetch records); previous is the lane's records in
 # the last snapshot.
 LANE_FN = {"ifrc": _lane_ifrc, "who": _lane_who, "hapi": _lane_hapi, "reliefweb": _lane_reliefweb,
-           "foodprices": _lane_foodprices, "severity": _lane_severity}
+           "foodprices": _lane_foodprices, "severity": _lane_severity, "ecdc": _lane_ecdc}
 
 
 def collect(root: Path = ROOT, getter=None, only: list[str] | None = None, now: str | None = None,
@@ -364,12 +389,12 @@ def build_site(root: Path = ROOT, snapshot: dict | None = None) -> dict[str, str
     return files
 
 
-FEED_LANES = ("ifrc", "who", "hapi", "rw", "rwc", "fp", "sev")
+FEED_LANES = ("ifrc", "who", "hapi", "rw", "rwc", "fp", "sev", "ecdc")
 
 
 def build_feeds(feed_doc: dict, out_dir: Path) -> dict[str, str]:
     """Subscribable feeds (kit 0.6.36): Atom and JSON Feed of every item, one pair for the unusual ones, and one per
-    lane (the second part of the item id: ifrc, who, hapi, rw for ReliefWeb disasters, rwc for its country report counts, fp for food prices, sev for INFORM Severity), under site/feeds/. The lane is set on a copy,
+    lane (the second part of the item id: ifrc, who, hapi, rw for ReliefWeb disasters, rwc for its country report counts, fp for food prices, sev for INFORM Severity, ecdc for ECDC), under site/feeds/. The lane is set on a copy,
     so data/feed.geojson is unchanged."""
     from tic_doctrine import feeds as tic_feeds
     copy = json.loads(json.dumps(feed_doc))
@@ -392,6 +417,7 @@ ALLOWED_URL_PREFIXES = (
     "http://www.w3.org/2005/Atom", "https://jsonfeed.org/version/",
     "https://data.humdata.org/dataset/", "https://reliefweb.int/disaster/", "https://reliefweb.int/country/",
     "https://reliefweb.int/taxonomy/term/",
+    "https://www.ecdc.europa.eu/en/public-health-events", "https://www.ecdc.europa.eu/en/ecdc-intellectual-property-notices",
 )
 URL_IN_TEXT = re.compile(r"https?://[^\s\"'<>)\]]+")
 # WHO's notice body fields must never reach the site (WHO's terms: no substantial reproduction).
@@ -435,6 +461,8 @@ def terms_scan(paths: list[Path], keys: dict | None = None) -> list[str]:
         for f in WHO_BODY_FIELDS:
             if f'"{f}"' in txt:
                 errs.append(f"{p.name}: WHO body field {f} is in the published output")
+        if "ecdc-card" in txt or "wysiwyg-content" in txt:  # ECDC's listing markup, which holds its entry text
+            errs.append(f"{p.name}: ECDC listing HTML is in the published output")
         if "paraeid" in txt:  # an attribute in every WHO notice body paragraph
             errs.append(f"{p.name}: WHO notice HTML is in the published output")
     return errs
@@ -467,6 +495,8 @@ def check_all(root: Path = ROOT) -> list[str]:
         if p.get("appeal") is not None:
             lane, rec = "ifrc", {"place_context": p.get("place_context"), "country": cc0,
                                  "start_date": p["appeal"].get("start_date")}
+        elif p.get("ecdc_event") is not None:
+            lane, rec = "ecdc", {}
         elif p.get("severity") is not None:
             lane, rec = "severity", {"severity": p["severity"], "country": cc0}
         elif p.get("food_prices") is not None:
@@ -532,7 +562,7 @@ def private_appeals(cmd: str, private: Path, root: Path = ROOT) -> int:
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="Relief: IFRC appeals, WHO outbreak notices, UN plans and WFP food "
-                                             "prices (HDX HAPI), INFORM Severity and ReliefWeb disasters.")
+                                             "prices (HDX HAPI), INFORM Severity, ECDC outbreak events and ReliefWeb disasters.")
     sub = ap.add_subparsers(dest="cmd", required=True)
     c = sub.add_parser("collect")
     c.add_argument("--only", nargs="*", choices=LANES)
