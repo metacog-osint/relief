@@ -28,7 +28,7 @@ _spec.loader.exec_module(cli)
 
 SRC = ROOT / "site_src"
 METHOD_MD = (ROOT / "doctrine" / "method.md").read_text(encoding="utf-8")
-INDICATORS = {"RL-IND-1", "RL-IND-2", "RL-IND-3", "RL-IND-4"}
+INDICATORS = {"RL-IND-1", "RL-IND-2", "RL-IND-3", "RL-IND-4", "RL-IND-5"}
 
 
 class Outline(HTMLParser):
@@ -214,7 +214,7 @@ class BuiltPage(unittest.TestCase):
         self.assertNotIn("slice(0, 15).map", self.app, "the table no longer mixes 15 rows, unusual or not")
         o = outline(self.index)
         folded = {a["id"]: a for t, a in o.tags if t == "details" and a.get("class") == "rest"}
-        self.assertEqual(sorted(folded), ["rwc-rest", "unusual-rest"])
+        self.assertEqual(sorted(folded), ["fp-rest", "rwc-rest", "unusual-rest"])
         for a in folded.values():
             self.assertNotIn("open", a)
 

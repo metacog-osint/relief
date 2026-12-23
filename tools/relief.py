@@ -12,7 +12,7 @@
 
 collect never falls back to made-up data. A lane that fails keeps its last good copy (from_previous) or stays
 empty, and the snapshot's "lanes" block says which. The hapi and reliefweb lanes need their keys in the environment
-(HDX_HAPI_APP_IDENTIFIER, RELIEFWEB_APPNAME); without one, that lane fails and the others run. Key values never
+(HDX_HAPI_APP_IDENTIFIER for hapi and foodprices, RELIEFWEB_APPNAME); without one, that lane fails and the others run. Key values never
 reach a recorded URL, an error message, the snapshot or the site.
 """
 from __future__ import annotations
@@ -31,11 +31,11 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "doctrine" / "kit" / "python"))
 
-from relief import archive, feed, fetch, hapi, ifrc, methodpage, reliefweb, who_don, worldmap  # noqa: E402
+from relief import archive, feed, fetch, foodprices, hapi, ifrc, methodpage, reliefweb, who_don, worldmap  # noqa: E402
 from tic_doctrine import contract, registers  # noqa: E402
 from tic_doctrine.lint import check_header  # noqa: E402
 
-LANES = ["ifrc", "who", "hapi", "reliefweb"]
+LANES = ["ifrc", "who", "hapi", "reliefweb", "foodprices"]
 KEY_NAMES = (hapi.KEY_ENV, reliefweb.KEY_ENV)
 
 
@@ -107,10 +107,10 @@ def _lane_who(raw_dir, now, getter, keys, previous=None):
     return {"records": records, "extra": extra, "archive": who_don.all_records(values)}, recs
 
 
-def _hapi_pages(url_t, raw_dir, getter, headers, **fmt):
+def _hapi_pages(url_t, raw_dir, getter, headers, max_pages=10, **fmt):
     """Follow HAPI's offset paging (10,000 rows a call), about one call a second as HAPI asks."""
     rows, recs = [], []
-    for page in range(10):
+    for page in range(max_pages):
         if getter is None:
             time.sleep(1.1)
         body, rec = fetch.fetch("hdx-hapi", url_t.format(offset=10000 * page, **fmt), raw_dir, "json", timeout=120,
@@ -120,7 +120,7 @@ def _hapi_pages(url_t, raw_dir, getter, headers, **fmt):
         rows += got
         if len(got) < 10000:
             return rows, recs
-    raise ValueError(f"more than 10 pages at {url_t.split('?')[0]}")
+    raise ValueError(f"more than {max_pages} pages at {url_t.split('?')[0]}")
 
 
 def _lane_hapi(raw_dir, now, getter, keys, previous=None):
@@ -159,6 +159,46 @@ def _lane_hapi(raw_dir, now, getter, keys, previous=None):
     return {"records": records, "extra": extra}, recs
 
 
+def _lane_foodprices(raw_dir, now, getter, keys, previous=None):
+    """WFP market prices through HDX HAPI: Retail, actual, from four months back (about 10 pages in Dec 2026)."""
+    key = keys.get(hapi.KEY_ENV)
+    if not key:
+        raise RuntimeError(f"{hapi.KEY_ENV} is not set")
+    headers = {hapi.HEADER: key}
+    rows, recs = _hapi_pages(foodprices.URL, raw_dir, getter, headers, max_pages=25,
+                             start=foodprices.start_day(_today(now)))
+    if len(rows) < foodprices.MIN_ROWS:
+        raise ValueError(f"HAPI food prices read only {len(rows)} rows")
+    resources = []
+    for rid in sorted({r.get("resource_hdx_id") for r in rows} - {None}):
+        if getter is None:
+            time.sleep(1.1)
+        body, rec = fetch.fetch("hdx-hapi", foodprices.RESOURCE_URL.format(id=urllib.parse.quote(rid, safe="")),
+                                raw_dir, "json", timeout=60, getter=getter, gz=True, headers=headers)
+        recs.append(rec)
+        resources += hapi.parse(body)
+    licences, checked = {}, {}
+    for stub in sorted({r.get("dataset_hdx_stub") for r in resources} - {None}):
+        try:
+            body, rec = fetch.fetch("hdx-catalogue", hapi.HDX_PACKAGE.format(id=stub), raw_dir, "json", timeout=60,
+                                    getter=getter, gz=True)
+            recs.append(rec)
+            licences[stub] = json.loads(body)["result"]["license_id"]
+            checked[stub] = {"licence_id": licences[stub], "read": "live"}
+        except Exception as exc:  # HDX's catalogue sits behind a bot check that may refuse a runner
+            if stub == foodprices.DATASET:
+                licences[stub] = foodprices.RECORDED_LICENCE
+                checked[stub] = {"licence_id": licences[stub], "read": "recorded 23 Dec 2026",
+                                 "error": f"{type(exc).__name__}"[:80]}
+            else:
+                checked[stub] = {"licence_id": None, "read": "unread", "error": f"{type(exc).__name__}"[:80]}
+    records, extra = foodprices.build(rows, resources, licences)
+    extra["licences"] = checked
+    if not records:
+        raise ValueError("HAPI food prices gave no country with an open licence and enough series")
+    return {"records": records, "extra": extra}, recs
+
+
 def _lane_reliefweb(raw_dir, now, getter, keys, previous=None):
     key = keys.get(reliefweb.KEY_ENV)
     if not key:
@@ -183,7 +223,8 @@ def _lane_reliefweb(raw_dir, now, getter, keys, previous=None):
 
 # Each lane: (raw_dir, now, getter, keys, previous) -> (result, fetch records); previous is the lane's records in
 # the last snapshot.
-LANE_FN = {"ifrc": _lane_ifrc, "who": _lane_who, "hapi": _lane_hapi, "reliefweb": _lane_reliefweb}
+LANE_FN = {"ifrc": _lane_ifrc, "who": _lane_who, "hapi": _lane_hapi, "reliefweb": _lane_reliefweb,
+           "foodprices": _lane_foodprices}
 
 
 def collect(root: Path = ROOT, getter=None, only: list[str] | None = None, now: str | None = None,
@@ -289,12 +330,12 @@ def build_site(root: Path = ROOT, snapshot: dict | None = None) -> dict[str, str
     return files
 
 
-FEED_LANES = ("ifrc", "who", "hapi", "rw", "rwc")
+FEED_LANES = ("ifrc", "who", "hapi", "rw", "rwc", "fp")
 
 
 def build_feeds(feed_doc: dict, out_dir: Path) -> dict[str, str]:
     """Subscribable feeds (kit 0.6.36): Atom and JSON Feed of every item, one pair for the unusual ones, and one per
-    lane (the second part of the item id: ifrc, who, hapi, rw for ReliefWeb disasters, rwc for its country report counts), under site/feeds/. The lane is set on a copy,
+    lane (the second part of the item id: ifrc, who, hapi, rw for ReliefWeb disasters, rwc for its country report counts, fp for food prices), under site/feeds/. The lane is set on a copy,
     so data/feed.geojson is unchanged."""
     from tic_doctrine import feeds as tic_feeds
     copy = json.loads(json.dumps(feed_doc))
@@ -392,6 +433,10 @@ def check_all(root: Path = ROOT) -> list[str]:
         if p.get("appeal") is not None:
             lane, rec = "ifrc", {"place_context": p.get("place_context"), "country": cc0,
                                  "start_date": p["appeal"].get("start_date")}
+        elif p.get("food_prices") is not None:
+            lane, rec = "foodprices", {"food_prices": p["food_prices"], "country": cc0}
+            if p["food_prices"].get("level") != feed.ind5(p["food_prices"]):
+                errs.append(f"{p.get('id')}: food_prices.level does not match the RL-IND-5 thresholds")
         elif p.get("plan") is not None:
             lane, rec = "hapi", {"needs": p.get("needs"), "country": cc0, "year": p["plan"].get("year")}
         elif p.get("reports") is not None:
@@ -403,7 +448,7 @@ def check_all(root: Path = ROOT) -> list[str]:
                                 "published_day": ((p.get("sources") or [{}])[0].get("published_at") or "")[:10]}
         hit = feed.rule(lane, rec, generated)
         if (p.get("tier") == "anomaly") != bool(hit):
-            errs.append(f"{p.get('id')}: tier {p.get('tier')} does not match the RL-IND-1 to RL-IND-4 thresholds")
+            errs.append(f"{p.get('id')}: tier {p.get('tier')} does not match the RL-IND-1 to RL-IND-5 thresholds")
         if p.get("corroboration") != feed.corroboration(lane, rec, generated):
             errs.append(f"{p.get('id')}: " + ("an IFRC appeal or WHO notice is verified on its issuer's own report "
                                               "(event ladder, basis official)" if lane in feed.LADDER_LANES else
@@ -450,8 +495,8 @@ def private_appeals(cmd: str, private: Path, root: Path = ROOT) -> int:
 
 
 def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(description="Relief: IFRC appeals, WHO outbreak notices, UN plans (HDX HAPI) "
-                                             "and ReliefWeb disasters.")
+    ap = argparse.ArgumentParser(description="Relief: IFRC appeals, WHO outbreak notices, UN plans and WFP food "
+                                             "prices (HDX HAPI) and ReliefWeb disasters.")
     sub = ap.add_subparsers(dest="cmd", required=True)
     c = sub.add_parser("collect")
     c.add_argument("--only", nargs="*", choices=LANES)

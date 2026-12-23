@@ -13,8 +13,11 @@ threshold is met (16 Nov 2026), then "anomaly", a measurement against the place'
 - RL-IND-4: a ReliefWeb disaster, or a country as ReliefWeb's main country of a report, with at least 10 reports in
   the last 7 days and a Poisson tail probability below 0.01 at its own weekly mean over the 12 weeks before
   (`reports`). Since 18 Nov 2026.
+- RL-IND-5: a country whose retail food prices (WFP market monitoring, via HDX HAPI) rose by a median of at least
+  10% in its latest month: level "high" from 10% to 25%, "severe" over 25% (HDX Signals' rule for WFP market
+  prices). Since 23 Dec 2026 (relief-0.6).
 
-`rule()` is the one statement of all four; the build and `check` both call it.
+`rule()` is the one statement of all five; the build and `check` both call it.
 """
 from __future__ import annotations
 
@@ -32,10 +35,11 @@ from . import places  # noqa: E402
 PROGRAM = "relief"
 NAME = "Relief"
 SITE = "https://relief.theintelligence.company"  # planned address; no DNS or Pages project yet
-METHOD = "relief-0.5"  # 0.2: RL-IND-1/2 (16 Nov 2026); 0.3: HAPI and ReliefWeb lanes, RL-IND-3/4 (18 Nov);
+METHOD = "relief-0.6"  # 0.2: RL-IND-1/2 (16 Nov 2026); 0.3: HAPI and ReliefWeb lanes, RL-IND-3/4 (18 Nov);
 #                        0.4: regional and global IFRC appeals placed by their emergency's countries (26 Nov);
 #                        0.5: RL-IND-1 counts emergencies, not appeals; anticipatory allocations tagged; an appeal
-#                        whose GO country is missing or contradicted by its name is placed by its code (9 Dec)
+#                        whose GO country is missing or contradicted by its name is placed by its code (9 Dec);
+#                        0.6: WFP food-price lane and RL-IND-5 (23 Dec)
 LANGUAGE_KEY = "https://github.com/metacog-osint/tic-doctrine/blob/main/docs/language-key.md"
 CONTRACT_REV = "2.2"  # feed contract revision 2.2; last_change is filled by the kit's history step
 
@@ -76,8 +80,18 @@ NEEDS_SOURCE = {"id": "hdx-hapi-needs", "publisher": "OCHA Humanitarian Programm
                 "independence_group": "ocha-hpc", "source_type": "UN coordination body (needs assessment)",
                 "descriptor": "OCHA's intersectoral count of people in need and people targeted in a country's "
                               "humanitarian response plan, from its Humanitarian Needs Overview."}
+SOURCES["foodprices"] = {
+    "id": "hdx-hapi-foodprices", "publisher": "World Food Programme (WFP) market monitoring, via HDX HAPI (OCHA "
+                                              "Centre for Humanitarian Data)",
+    "licence": "CC BY-IGO 3.0 (HDX dataset global-wfp-food-prices): credit WFP, link the licence, say what was "
+               "changed; Relief publishes its own national medians and changes, not the market prices",
+    "licence_url": "https://creativecommons.org/licenses/by/3.0/igo/",
+    "independence_group": "wfp", "source_type": "UN agency (market price monitoring)",
+    "descriptor": "WFP's monthly retail prices of staple foods in a country's markets, as its market monitoring "
+                  "records them, in local currency."}
 REQUIREMENT = {"ifrc": ["RL-PIR-1", "RL-PIR-2", "RL-EEI-1"], "who": ["RL-PIR-3"],
-               "hapi": ["RL-PIR-4", "RL-EEI-2"], "reliefweb": ["RL-PIR-5", "RL-EEI-3"]}
+               "hapi": ["RL-PIR-4", "RL-EEI-2"], "reliefweb": ["RL-PIR-5", "RL-EEI-3"],
+               "foodprices": ["RL-PIR-6", "RL-EEI-4"]}
 
 
 # Thresholds set 16 Nov 2026.
@@ -87,6 +101,8 @@ RECENT_DAYS = 90     # the window place_context counts (ifrc.RECENT_DAYS)
 IND3_RISE = 0.25     # RL-IND-3: people in need at least 25% above last year's plan (18 Nov 2026)
 IND4_MIN = 10        # RL-IND-4: at least this many reports in 7 days (18 Nov 2026)
 IND4_P = 0.01        # RL-IND-4: tail probability strictly below this
+IND5_HIGH = 0.10     # RL-IND-5: a median month-on-month rise from 10% to 25% is level high (23 Dec 2026)
+IND5_SEVERE = 0.25   # RL-IND-5: over 25% is level severe
 
 
 def recent_from(generated: str) -> str:
@@ -124,8 +140,24 @@ def ind4(rep: dict | None) -> bool:
                 and rep.get("tail_probability") is not None and rep["tail_probability"] < IND4_P)
 
 
+def ind5(fp: dict | None) -> str | None:
+    """HDX Signals' level for a country's median month-on-month food price change: high, severe or None."""
+    ch = (fp or {}).get("change")
+    if not isinstance(ch, (int, float)):
+        return None
+    return "severe" if ch > IND5_SEVERE else "high" if ch >= IND5_HIGH else None
+
+
 def rule(lane: str, r: dict, generated: str) -> dict | None:
     """The anomaly a record meets, or None. `r` is a collected record (or an item's equivalent fields)."""
+    if lane == "foodprices":
+        fp = r.get("food_prices")
+        level = ind5(fp)
+        if not level:
+            return None
+        return {"indicator": "RL-IND-5", "level": level,
+                "baseline_ref": {"id": f"relief-wfp-prices-{r['country']}", "type": "rolling", "version": METHOD,
+                                 "window": f"the month before: {fp['prior_month']}"}}
     if lane == "hapi":
         if not ind3(r.get("needs")):
             return None
@@ -356,8 +388,38 @@ def rw_summary(r: dict) -> str:
     return " ".join(bits)
 
 
+def _month_text(m: str) -> str:
+    return date(int(m[:4]), int(m[5:7]), 1).strftime("%B %Y")
+
+
+def fp_title(r: dict) -> str:
+    fp = r["food_prices"]
+    return f"Food prices, {_name(r['country'])}: {fp['change']:+.0%} in {_month_text(fp['month'])}"
+
+
+def fp_summary(r: dict) -> str:
+    fp = r["food_prices"]
+    bits = [f"WFP's market monitoring prices {fp['series']} retail food series in {_name(r['country'])} in both "
+            f"{_month_text(fp['prior_month'])} and {_month_text(fp['month'])}, its latest pair of months. The median "
+            f"change in their national price (the median across the markets priced in both months) is "
+            f"{fp['change']:+.1%}; {fp['series_rising']} rose and {fp['series_falling']} fell."]
+    up = [s for s in fp.get("largest_rises") or [] if s["change"] > 0]
+    if up:
+        bits.append("Largest rises: " + "; ".join(f"{s['commodity']} ({s['unit']}) {s['change']:+.0%}" for s in up)
+                    + ".")
+    level = ind5(fp)
+    if level:
+        bits.append(f"Unusual (RL-IND-5): a rise of {'over 25%' if level == 'severe' else '10% to 25%'} is level "
+                    f"{level} by HDX Signals' rule for WFP market prices.")
+    bits.append("Prices are in local currency" + (f" ({', '.join(fp['currencies'])})" if fp.get("currencies") else "")
+                + ", so a fall in the currency shows as a rise in prices.")
+    return " ".join(bits)
+
+
 def summary(r: dict, generated: str) -> str:
     lane = r["lane"]
+    if lane == "foodprices":
+        return fp_summary(r)
     if lane == "ifrc":
         return ifrc_summary(r, generated)
     if lane == "who":
@@ -379,7 +441,8 @@ def event_times(r: dict) -> dict:
     """Contract 2.1 event fields: when what the item describes began and ended, as its source dates it.
 
     IFRC: the appeal's start and its scheduled end. WHO: the notice's date, because Relief keeps no notice text and
-    the title gives no onset. HAPI: the plan's period. ReliefWeb: the disaster's event date (its created date if it
+    the title gives no onset. HAPI: the plan's period. Food prices: the start of the latest month, no end (the prices
+    stand until WFP's next month). ReliefWeb: the disaster's event date (its created date if it
     has none), no end; a country item is the 7-day count window, to the second."""
     lane = r["lane"]
     if lane == "reliefweb" and r.get("record") == "country":
@@ -389,7 +452,8 @@ def event_times(r: dict) -> dict:
     start, end = {"ifrc": (r.get("start_date"), r.get("end_date")),
                   "who": (r.get("published_day"), None),
                   "hapi": (r.get("period_start"), r.get("period_end")),
-                  "reliefweb": (r.get("event_day") or r.get("created_day"), None)}[lane]
+                  "reliefweb": (r.get("event_day") or r.get("created_day"), None),
+                  "foodprices": (r.get("period_start"), None)}[lane]
     if not start:
         return {}
     out = {"event_start": _midnight(start), "event_time_precision": "day"}
@@ -432,6 +496,9 @@ def signal(lane: str, r: dict, hit: dict) -> dict:
                 "unit": "emergencies", "expected": pc["mean_per_90_days"], "tail": "high"}
     if hit["indicator"] == "RL-IND-2":
         return {"name": "who_notices_naming_country_prior_730d", "value": 0, "unit": "notices", "tail": "low"}
+    if hit["indicator"] == "RL-IND-5":
+        return {"name": "food_price_change_month_on_month", "value": r["food_prices"]["change"], "unit": "share",
+                "tail": "high"}
     if hit["indicator"] == "RL-IND-3":
         n = r["needs"]
         return {"name": "people_in_need", "value": n["people_in_need"], "unit": "people",
@@ -452,7 +519,8 @@ def feature(r: dict, generated: str) -> dict:
         "tier": "anomaly" if hit else "routine",
         "status": "actual", "msg_type": "new", "human_review": "none", "us_person_data": "none",
         "status_class": "reported", "product_category": "current", "published_at": generated,
-        "pmesii_pt": ["social"], "ie_aspect": ["physical", "human"], "ascope": ["people", "events"],
+        "pmesii_pt": ["economic", "social"] if lane == "foodprices" else ["social"],
+        "ie_aspect": ["physical", "human"], "ascope": ["people", "events"],
         "requirement_ids": REQUIREMENT[lane], "method_version": METHOD,
         "visual": {"type": "page", "url": f"{SITE}/#{iid}"},
         **event_times(r),
@@ -514,6 +582,25 @@ def feature(r: dict, generated: str) -> dict:
         if not _utc(fs.get("updated")):
             props["data_as_of_precision"] = "day"
         geom = _geometry([r["country"]])
+    elif lane == "foodprices":
+        fs = r.get("source") or {}
+        src.update({"title": f"WFP food prices, {_name(r['country'])} {r['food_prices']['month']}"})
+        if fs.get("licence"):
+            src["licence"] = f"{fs['licence']} (HDX dataset {fs.get('dataset')}): credit WFP, link the licence, " \
+                             "say what was changed; Relief publishes its own national medians and changes"
+        props = {**common,
+                 "title": fp_title(r),
+                 "summary": fp_summary(r),
+                 "data_as_of": _utc(fs.get("updated")) or f"{r['period_end'] or r['period_start']}T00:00:00Z",
+                 "countries": [r["country"]],
+                 "precision_class": "country",
+                 "coverage_fraction": 1.0,
+                 "status_class": "assessed",   # Relief's own medians of WFP's prices
+                 "sources": [src],
+                 "food_prices": {**r["food_prices"], "level": ind5(r["food_prices"])}}
+        if not _utc(fs.get("updated")):
+            props["data_as_of_precision"] = "day"
+        geom = _geometry([r["country"]])
     elif lane == "reliefweb":
         src["title"] = rw_title(r)
         props = {**common,
@@ -568,7 +655,8 @@ def health(lanes: dict, records: list[dict]) -> dict:
     for r in records:
         d = {"ifrc": lambda: r.get("start_date"), "who": lambda: r.get("published_day"),
              "hapi": lambda: _day_only((r.get("funding_source") or {}).get("updated")),
-             "reliefweb": lambda: _day_only(r.get("changed_at"))}[r["lane"]]()
+             "reliefweb": lambda: _day_only(r.get("changed_at")),
+             "foodprices": lambda: _day_only((r.get("source") or {}).get("updated"))}[r["lane"]]()
         if d and d > newest.get(r["lane"], ""):
             newest[r["lane"]] = d
     out = {}
@@ -611,16 +699,17 @@ def build_feed(records: list[dict], generated: str, health_record: dict | None =
                     "terms: IFRC GO, non-commercial use with credit, no bulk redistribution; WHO, extracts for "
                     "research with acknowledgement, title, date and link only; OCHA FTS and OCHA HPC via HDX HAPI, "
                     "CC BY-IGO 3.0 (https://creativecommons.org/licenses/by/3.0/igo/), amounts and counts as "
-                    "published, with Relief's shares and changes added; ReliefWeb, counts, ids, dates and links "
-                    "only."),
+                    "published, with Relief's shares and changes added; WFP market prices via HDX HAPI, CC BY-IGO "
+                    "3.0, Relief's national medians and month-on-month changes, not the market prices; ReliefWeb, "
+                    "counts, ids, dates and links only."),
         "attribution": ("Relief, The Intelligence Company. Sources: IFRC GO "
                         "(International Federation of Red Cross and Red Crescent Societies); WHO Disease Outbreak "
                         "News (World Health Organization); OCHA Financial Tracking Service and OCHA Humanitarian "
-                        "Programme Cycle, via the HDX Humanitarian API (OCHA Centre for Humanitarian Data); "
-                        "ReliefWeb (OCHA)."),
+                        "Programme Cycle, and WFP market monitoring, via the HDX Humanitarian API (OCHA Centre for "
+                        "Humanitarian Data); ReliefWeb (OCHA)."),
         "language_key": LANGUAGE_KEY,
         "note": ("Measurements and publishers' reports only: no probability, no warning. Tier anomaly marks a "
-                 "count unusual for that place against its own past (RL-IND-1 to RL-IND-4), not a warning. IFRC appeals show where the "
+                 "count unusual for that place against its own past (RL-IND-1 to RL-IND-4), or a sharp monthly rise in food prices (RL-IND-5), not a warning. IFRC appeals show where the "
                  "Red Cross and Red Crescent asked for money, not every place in need: crises led by the ICRC, the "
                  "UN or governments may have no IFRC appeal."),
     }

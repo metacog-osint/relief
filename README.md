@@ -1,6 +1,6 @@
 # Relief
 
-Part of The Intelligence Company's suite of public monitoring programs. It reads four publishers' own records:
+Part of The Intelligence Company's suite of public monitoring programs. It reads five publishers' own records:
 
 - **IFRC appeals** (IFRC GO): Emergency Appeals and DREF allocations, with how much is funded and how unusual
   each country's count of emergencies newly under appeal is against its own ten-year record.
@@ -11,6 +11,8 @@ Part of The Intelligence Company's suite of public monitoring programs. It reads
   against last year's plan.
 - **ReliefWeb**: the disasters ReliefWeb currently tracks, and how many reports it posted on each disaster and
   each country in the last 7 days against the 12 weeks before.
+- **WFP food prices** (WFP market monitoring, through the HDX Humanitarian API): for each country, the median
+  month-on-month change in retail food prices in its latest month, marked high from 10% and severe over 25%.
 
 Measurements and publishers' records only: no probability, no warning. An IFRC appeal shows where the IFRC asked
 for money, not every place in need. Method: [`doctrine/method.md`](doctrine/method.md). Feed: `tic-feed/2`
@@ -21,7 +23,7 @@ python tools/relief.py collect && python tools/relief.py build && python tools/r
 python -m unittest discover -s tests
 ```
 
-Python 3.12, standard library only. Two lanes need a key in the environment: `HDX_HAPI_APP_IDENTIFIER` (HDX HAPI)
+Python 3.12, standard library only. Three lanes need a key in the environment: `HDX_HAPI_APP_IDENTIFIER` (the two HDX HAPI lanes)
 and `RELIEFWEB_APPNAME` (ReliefWeb's pre-approved appname). Without one, that lane fails and the others run.
 
 Sources and terms: IFRC GO (non-commercial use with credit; the data bank is not redistributed), WHO (extracts

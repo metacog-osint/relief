@@ -12,7 +12,8 @@ attribute so the terms scan has something to catch.
 HDX HAPI (CC BY-IGO): the funding and needs rows of ten countries, the resources they cite, and each dataset's
 licence id from HDX's catalogue (nothing else of the catalogue reply). ReliefWeb (no redistribution): 20 current
 disasters with ReliefWeb's name replaced by a marker the terms scan catches, and the two report-count replies,
-which are counts only.
+which are counts only. WFP food prices (CC BY-IGO): the Retail rows of six countries, at most six series and four
+markets each, the resource they cite and the dataset's licence id.
 """
 from __future__ import annotations
 
@@ -97,6 +98,47 @@ def hapi_fixtures() -> None:
     print(f"fixtures: HAPI {len(fund)} funding, {len(needs)} needs rows, {len(res)} resources")
 
 
+FP_COUNTRIES = ("SDN", "LBY", "TUR", "GTM", "ETH", "UKR")
+FP_FIELDS = ("location_code", "admin_level", "resource_hdx_id", "market_code", "commodity_code", "commodity_name",
+             "unit", "currency_code", "price_flag", "price_type", "price", "reference_period_start",
+             "reference_period_end")
+
+
+def foodprices_fixtures() -> None:
+    rows = [json.loads(line) for line in (RAW / "index.jsonl").read_text(encoding="utf-8").splitlines()]
+    pages = {}
+    for r in rows:   # the last copy of each page (offset) of the last food-price read
+        if r["source_id"] == "hdx-hapi" and "food-prices-market-monitor" in r["url"]:
+            pages[urllib.parse.parse_qs(urllib.parse.urlparse(r["url"]).query)["offset"][0]] = r["sha256"][:12]
+    if not pages:
+        raise SystemExit("no raw copy of the food-price lane: run tools/relief.py collect --only foodprices first")
+    data = []
+    for sha in pages.values():
+        data += json.loads(gzip.decompress((RAW / "hdx-hapi" / f"{sha}.json.gz").read_bytes()))["data"]
+    keep, series, markets = [], {}, {}
+    for d in data:
+        cc = d["location_code"]
+        if cc not in FP_COUNTRIES or d.get("admin_level") == 0:
+            continue
+        k = (d["commodity_code"], d["unit"], d["currency_code"])
+        ser = series.setdefault(cc, [])
+        if k not in ser and len(ser) < 6:
+            ser.append(k)
+        mk = markets.setdefault(cc, [])
+        if d["market_code"] not in mk and len(mk) < 4:
+            mk.append(d["market_code"])
+        if k in ser and d["market_code"] in mk:
+            keep.append({f: d.get(f) for f in FP_FIELDS})
+    dump("hapi_foodprices.json", {"data": keep})
+    rids = sorted({d["resource_hdx_id"] for d in keep})
+    res = [json.loads(latest("hdx-hapi", f"resource_hdx_id={rid}"))["data"][0] for rid in rids]
+    dump("hapi_foodprices_resources.json", {"data": res})
+    for stub in sorted({r["dataset_hdx_stub"] for r in res}):
+        lic = json.loads(latest("hdx-catalogue", f"id={stub}"))["result"]["license_id"]
+        dump(f"hdx_package_{stub}.json", {"result": {"name": stub, "license_id": lic}})
+    print(f"fixtures: food prices {len(keep)} rows, {len(res)} resources")
+
+
 def reliefweb_fixtures() -> None:
     dis = strip_echo(json.loads(latest("reliefweb-api", "/disasters?")))
     dis["data"] = dis["data"][:20]
@@ -117,14 +159,16 @@ def reliefweb_fixtures() -> None:
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--only", nargs="*", choices=["ifrc", "who", "hapi", "reliefweb"])
+    ap.add_argument("--only", nargs="*", choices=["ifrc", "who", "hapi", "reliefweb", "foodprices"])
     args = ap.parse_args()
     OUT.mkdir(parents=True, exist_ok=True)
-    only = set(args.only or ["ifrc", "who", "hapi", "reliefweb"])
+    only = set(args.only or ["ifrc", "who", "hapi", "reliefweb", "foodprices"])
     if "hapi" in only:
         hapi_fixtures()
     if "reliefweb" in only:
         reliefweb_fixtures()
+    if "foodprices" in only:
+        foodprices_fixtures()
     if not only & {"ifrc", "who"}:
         return
     active = json.loads(latest("ifrc-go-appeals", "status=0"))

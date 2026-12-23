@@ -79,6 +79,24 @@
       "series": [
         "reliefweb_report_counts"
       ]
+    },
+    {
+      "id": "RL-PIR-6",
+      "type": "pir",
+      "parent": "RL-REQ-1",
+      "question": "How much have retail food prices in each country's markets moved in its latest month, as WFP's market monitoring records them?",
+      "series": [
+        "wfp_food_prices"
+      ]
+    },
+    {
+      "id": "RL-EEI-4",
+      "type": "eei",
+      "parent": "RL-PIR-6",
+      "question": "In which countries did the median month-on-month change in retail food prices reach 10% (high) or pass 25% (severe)?",
+      "series": [
+        "wfp_food_prices"
+      ]
     }
   ]
 }
