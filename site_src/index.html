@@ -69,9 +69,11 @@
         <dt>In WHO's and IFRC's titles</dt><dd>BVD: Bundibugyo virus disease, a kind of Ebola disease. MERS: Middle East
           respiratory syndrome. Avian influenza A(H5N5), A(H9N2): bird-flu strains, named by their two surface
           proteins.</dd>
-        <dt>RL-IND-1 to RL-IND-4</dt><dd>Relief's four indicators, each explained in its own section: appeals for the
-          country (1), a first WHO notice for the country in two years (2), people in need against last year (3), and
-          ReliefWeb's reporting on a disaster or country (4).</dd>
+        <dt>RL-IND-1 to RL-IND-5</dt><dd>Relief's five indicators, each explained in its own section: appeals for the
+          country (1), a first WHO notice for the country in two years (2), people in need against last year (3),
+          ReliefWeb's reporting on a disaster or country (4), and a month's rise in food prices (5).</dd>
+        <dt>WFP</dt><dd>The World Food Programme, the UN's food agency. Its market monitoring records the prices of
+          staple foods in markets country by country, every month.</dd>
         <dt>How checked</dt><dd>Each row says how far it is checked. <strong>Official record</strong>: the
           publisher's own record of its own appeal, notice or plan (in the feed, status reported, source grade A2).
           <strong>Listed by ReliefWeb</strong>: a disaster as ReliefWeb lists it. <strong>Measured</strong>: Relief's
@@ -191,6 +193,23 @@
 
 
   </div>
+  <div id="sec-food" data-tab-label="Food prices">
+  <section class="card" aria-labelledby="fp-h">
+    <div class="card-head"><h2 id="fp-h" title="Indicator RL-IND-5">How much retail food prices moved in each country's latest month</h2>
+      <p class="muted small">WFP's monthly retail prices of staple foods, market by market. For each food (in one unit
+        and currency) priced in both months, Relief takes the median price across the markets priced in both, and its
+        change on the month before; a country's figure is the median of those changes, from at least 3 foods. Each
+        country's own latest pair of months is used, because WFP's figures arrive at different times. A rise from 10%
+        to 25% is marked high, and over 25% severe (indicator RL-IND-5, the rule HDX Signals uses for these prices).
+        Prices are in local currency, so a fall in the currency shows as a rise in prices.</p></div>
+    <p id="fp-none" class="small" hidden>No country's food prices rose 10% or more in its latest month.</p>
+    <div class="scroll" id="fp-box"><table id="fp"></table></div>
+    <details class="rest" id="fp-rest" hidden>
+      <summary id="fp-rest-sum"></summary>
+      <div class="scroll"><table id="fp-near"></table></div>
+    </details>
+  </section>
+  </div>
   <div id="sec-method" data-tab-label="Method">
   <section class="card" id="method" aria-labelledby="me-h">
     <div class="card-head"><h2 id="me-h">Method and licences</h2></div>
@@ -217,6 +236,11 @@
           <tr><td>ReliefWeb (OCHA)</td><td>The ReliefWeb API: disasters marked ongoing or alert, and the number of reports
             posted on each disaster and country</td><td>Personal, non-commercial use; no redistribution or compilation.
             Counts, ids, dates and links only: no ReliefWeb names, descriptions or report text. Source: ReliefWeb</td></tr>
+          <tr><td>WFP (market monitoring), through HDX HAPI</td><td>The HDX Humanitarian API: retail food prices WFP marks
+            actual, from four months back; the dataset's licence is read from HDX every run</td><td>CC BY-IGO 3.0
+            (<a href="https://creativecommons.org/licenses/by/3.0/igo/" rel="noopener">licence</a>): Relief's own national
+            medians and monthly changes are shown, not the market prices. Source: World Food Programme, via HDX HAPI,
+            OCHA Centre for Humanitarian Data</td></tr>
         </tbody>
       </table></div>
       <p class="small">How checked: each IFRC appeal or allocation and each WHO notice is the issuer's own report
@@ -247,7 +271,7 @@
     <a href="feeds/feed.json">JSON Feed</a>), <a href="feeds/unusual.xml">unusual items only</a>, or one source:
     <a href="feeds/lane/ifrc.xml">IFRC appeals</a>, <a href="feeds/lane/who.xml">WHO outbreak notices</a>,
     <a href="feeds/lane/hapi.xml">funding and needs plans</a>, <a href="feeds/lane/rw.xml">ReliefWeb disasters</a>,
-    <a href="feeds/lane/rwc.xml">ReliefWeb country reports</a>.
+    <a href="feeds/lane/rwc.xml">ReliefWeb country reports</a>, <a href="feeds/lane/fp.xml">food prices</a>.
     Every file is listed in <a href="feeds/index.json">feeds/index.json</a>.</p>
 </footer>
 <script src="tic-tabs.js"></script>

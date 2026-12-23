@@ -39,6 +39,15 @@
       "independence_group": "ocha-hpc"
     },
     {
+      "id": "hdx-hapi-foodprices",
+      "name": "HDX HAPI food-security-nutrition-poverty/food-prices-market-monitor (WFP market monitoring): Retail prices flagged actual, from four months back",
+      "url": "https://data.humdata.org/dataset/global-wfp-food-prices",
+      "licence": "CC BY-IGO 3.0 (HDX dataset global-wfp-food-prices, read every run from HDX's catalogue; recorded 23 Dec 2026). Credit WFP, via HDX HAPI; Relief publishes its own national medians and changes, not the market price rows",
+      "use": "ingest",
+      "grade": "A2",
+      "independence_group": "wfp"
+    },
+    {
       "id": "hdx-catalogue",
       "name": "HDX catalogue (data.humdata.org/api/3/action/package_show): each HAPI dataset's licence, read every run",
       "url": "https://data.humdata.org",

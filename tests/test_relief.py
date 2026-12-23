@@ -40,7 +40,9 @@ def getter(url: str, timeout: int) -> bytes:
     if "hapi.humdata.org" in url:
         if "offset=0" not in url:
             return json.dumps({"data": []}).encode()
-        name = ("hapi_funding.json" if "coordination-context/funding" in url else
+        name = ("hapi_foodprices.json" if "food-prices-market-monitor" in url else
+                "hapi_foodprices_resources.json" if "resource_hdx_id=" in url else
+                "hapi_funding.json" if "coordination-context/funding" in url else
                 "hapi_needs.json" if "humanitarian-needs" in url else "hapi_resources.json")
         return (FIX / name).read_bytes()
     if "data.humdata.org/api/3/action/package_show" in url:
@@ -313,7 +315,8 @@ class Pipeline(unittest.TestCase):
     def test_collect_build_check(self):
         snap = self.run_once()
         self.assertEqual({k: v["status"] for k, v in snap["lanes"].items()},
-                         {"ifrc": "ok", "who": "ok", "hapi": "ok", "reliefweb": "ok"})
+                         {"ifrc": "ok", "who": "ok", "hapi": "ok", "reliefweb": "ok",
+                          "foodprices": "ok"})
         self.assertEqual(cli.check_all(self.tmp), [])
         doc = json.loads((self.tmp / "site" / "data" / "feed.geojson").read_text(encoding="utf-8"))
         regs = registers.ids(self.tmp / "doctrine")
@@ -321,9 +324,10 @@ class Pipeline(unittest.TestCase):
         for f in doc["features"]:
             errs = [m for _, sev, m in contract.check(f, regs) if sev == "error"]
             self.assertEqual(errs, [], f["properties"]["id"])
-        self.assertEqual(set(doc["health"]), {"ifrc-go-appeals", "who-don", "hdx-hapi", "reliefweb-api"})
+        self.assertEqual(set(doc["health"]), {"ifrc-go-appeals", "who-don", "hdx-hapi", "reliefweb-api",
+                                               "hdx-hapi-foodprices"})
         lanes = {f["properties"]["id"].split("-")[1] for f in doc["features"]}
-        self.assertEqual(lanes, {"IFRC", "WHO", "HAPI", "RW", "RWC"})
+        self.assertEqual(lanes, {"IFRC", "WHO", "HAPI", "RW", "RWC", "FP"})
         # The recorded week has Rwanda at 11 reports against 1.5 a week: an RL-IND-4 country item.
         rwc = [f["properties"] for f in doc["features"] if f["properties"]["id"].startswith("RL-RWC-")]
         self.assertTrue(rwc and all(p["tier"] == "anomaly" for p in rwc))
@@ -349,7 +353,8 @@ class Pipeline(unittest.TestCase):
     def test_missing_key_fails_only_that_lane(self):
         snap = self.run_once(keys={})
         st = {k: v["status"] for k, v in snap["lanes"].items()}
-        self.assertEqual(st, {"ifrc": "ok", "who": "ok", "hapi": "failed", "reliefweb": "failed"})
+        self.assertEqual(st, {"ifrc": "ok", "who": "ok", "hapi": "failed", "reliefweb": "failed",
+                              "foodprices": "failed"})
         self.assertIn("not set", snap["lanes"]["reliefweb"]["error"])
         self.assertEqual(cli.check_all(self.tmp), [])
 
@@ -489,12 +494,13 @@ class Pipeline(unittest.TestCase):
             else:
                 self.assertNotIn("corroboration", p, p["id"])
                 self.assertIsNone(ladder.state_of(f))
-        self.assertEqual(seen, {"IFRC", "WHO", "HAPI", "RW", "RWC"})
+        self.assertEqual(seen, {"IFRC", "WHO", "HAPI", "RW", "RWC", "FP"})
         # A report dated after the feed was made is held at the feed's time, never after it.
         late = feed.corroboration("ifrc", {"start_date": "2026-12-01"}, NOW)
         self.assertEqual((late["first_reported_at"], late["verified_at"]), (NOW, NOW))
         self.assertIsNone(feed.corroboration("hapi", {}, NOW))
         self.assertIsNone(feed.corroboration("reliefweb", {}, NOW))
+        self.assertIsNone(feed.corroboration("foodprices", {}, NOW))
         # check fails an IFRC or WHO item without the member, and a measurement with one.
         ev = next(f for f in doc["features"] if f["properties"]["id"].startswith("RL-WHO-"))
         ms = next(f for f in doc["features"] if f["properties"]["id"].startswith("RL-HAPI-"))

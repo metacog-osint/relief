@@ -1,7 +1,7 @@
-# Method: Relief, relief-0.5
+# Method: Relief, relief-0.6
 
 ## What it measures
-Four publishers' own records, read each run from their public APIs (the last two with a key):
+Five publishers' own records, read each run from their public APIs (the last three with a key):
 
 - **IFRC appeals** (IFRC GO). Every Emergency Appeal and DREF allocation the IFRC marks Active, plus any appeal
   that started in the last 90 days: hazard, country, amounts requested and funded (Swiss francs, as IFRC states
@@ -40,11 +40,15 @@ Four publishers' own records, read each run from their public APIs (the last two
   number, status, event date and a link, with the number of reports ReliefWeb posted on it in the last 7 days and
   its average per week over the 12 weeks before. The same count for each country as a report's main country is
   on the page; a country is a feed item only when its count meets RL-IND-4.
+- **WFP food prices** (HDX HAPI, WFP market monitoring). Retail prices WFP marks actual, market by market, from the
+  first day of the month four months back. One item per country: the median month-on-month change of its foods'
+  prices in its own latest pair of consecutive months (see How unusual below). The market prices themselves are not
+  published.
 
 Each item is the publisher's report (kind observation, status reported, source grade A2); a ReliefWeb country count
-is Relief's own count of ReliefWeb's posts (status assessed). Nothing here is a
-judgment, a probability or a warning. An item is tier anomaly when it meets RL-IND-1 or RL-IND-2 below: unusual
-for that place against its own past, still a measurement.
+is Relief's own count of ReliefWeb's posts (status assessed), and a food-price item is Relief's own median of WFP's
+prices (status assessed). Nothing here is a judgment, a probability or a warning. An item is tier anomaly when it
+meets one of RL-IND-1 to RL-IND-5 below: unusual for that place against its own past, still a measurement.
 
 ## How unusual for this place
 - **Appeals.** For each country, the number of emergencies that drew their first IFRC appeal in the last 90 days,
@@ -74,6 +78,17 @@ for that place against its own past, still a measurement.
   the mean per week over the 12 weeks before (Poisson tail probability published). **RL-IND-4** (set 18 Nov 2026):
   at least 10 reports in 7 days and a tail probability below 0.01 is tier anomaly. A new disaster with no reports
   before has a mean of 0, so 10 reports in its first week meet it.
+- **Food prices.** A series is one food in one unit and currency (WFP's commodity code, unit and currency), Retail.
+  For each series priced in both of two consecutive months, the national price is the median across the markets
+  priced in both months, so a market that joins or leaves does not move it, and the change is this month's national
+  price over last month's, minus one. WFP's national-average rows are left out. A country's change is the median of
+  its series' changes, from at least 3 series, in its own latest pair of months: WFP's figures arrive at different
+  times country by country (in Dec 2026, 11 countries had November figures and 25 had October as their latest).
+  **RL-IND-5** (set 23 Dec 2026, HDX Signals' rule for WFP market prices): a change from 10% to 25% is level high,
+  over 25% level severe; both are tier anomaly, and the item's `food_prices.level` says which. Prices are in local
+  currency, as WFP reports them, so a fall in the currency shows as a rise in prices. A month is WFP's reference
+  month; some countries' months run from the 15th to the 14th (Sudan's November is 15 Nov to 14 Dec). An item's
+  `event_start` is the start of its latest month, with no `event_end`: the prices stand until WFP's next month.
 
 ## What it cannot show
 - An IFRC appeal shows where the Red Cross and Red Crescent asked for money. Crises the ICRC leads (most armed
@@ -106,6 +121,9 @@ for that place against its own past, still a measurement.
   and needs (OCHA HPC) datasets are CC BY-IGO 3.0. Each dataset's licence is read from HDX's catalogue every run, and
   a row is published only when it is an open licence; if the catalogue cannot be read, the licence recorded on 18
   Nov 2026 is used and the snapshot says so. The app identifier is sent as a header and never recorded.
+- WFP food prices via HDX HAPI: dataset global-wfp-food-prices, CC BY-IGO 3.0, read from HDX's catalogue every run
+  (the licence recorded on 23 Dec 2026 is used if the catalogue cannot be read). Credit: WFP, via HDX HAPI. Relief
+  publishes its own national medians and monthly changes, with the three largest rises named, not the market prices.
 - ReliefWeb: personal, non-commercial use, with no right to redistribute, compile or create derivative works. Only
   counts, ids (ReliefWeb id, GLIDE), types, countries, status, dates and links are published, with titles Relief
   writes from them; never ReliefWeb's disaster names or descriptions, or any report's text. The appname is added to
@@ -131,8 +149,8 @@ publishes. `first_reported_at` and `verified_at` are the issuer's own date, to t
 notice's publication date (midnight UTC, never after the feed's time). Verified means the issuer reported it; it says
 nothing about the size of the need or the outbreak.
 
-Outside the ladder, with no member: HAPI plans and needs (`RL-HAPI-*`) and ReliefWeb's counts (`RL-RWC-*`), which are
-measurements, and ReliefWeb's disaster records (`RL-RW-*`), which index other publishers' reports (an aggregator is
+Outside the ladder, with no member: HAPI plans and needs (`RL-HAPI-*`), ReliefWeb's counts (`RL-RWC-*`) and WFP food
+prices (`RL-FP-*`), which are measurements, and ReliefWeb's disaster records (`RL-RW-*`), which index other publishers' reports (an aggregator is
 not an origin) and whose origins Relief does not read. `check` recomputes the member from each item's own fields.
 
 ## Next lanes (planned)
@@ -141,6 +159,8 @@ map; UNHCR refugee figures and the INFORM risk index (both open licences, in HAP
 forbid redistribution).
 
 ## Change log
+- relief-0.6 (23 Dec 2026): WFP food-price lane through HDX HAPI (`RL-FP-*`, one item per country) and RL-IND-5
+  (median month-on-month rise of at least 10% high, over 25% severe, HDX Signals' rule).
 - relief-0.1 (16 Nov 2026): first slice, IFRC appeals and WHO Disease Outbreak News.
 - Kit 0.6.13 (27 Nov 2026, method unchanged): IFRC and WHO items carry the event ladder's `corroboration` member
   (verified, basis official); see Event ladder above.
