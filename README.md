@@ -1,6 +1,6 @@
 # Relief
 
-Part of The Intelligence Company's suite of public monitoring programs. It reads five publishers' own records:
+Part of The Intelligence Company's suite of public monitoring programs. It reads six publishers' own records:
 
 - **IFRC appeals** (IFRC GO): Emergency Appeals and DREF allocations, with how much is funded and how unusual
   each country's count of emergencies newly under appeal is against its own ten-year record.
@@ -13,6 +13,8 @@ Part of The Intelligence Company's suite of public monitoring programs. It reads
   each country in the last 7 days against the 12 weeks before.
 - **WFP food prices** (WFP market monitoring, through the HDX Humanitarian API): for each country, the median
   month-on-month change in retail food prices in its latest month, marked high from 10% and severe over 25%.
+- **INFORM Severity** (ACAPS for INFORM, on HDX): each country's monthly INFORM Severity Index score, marked when
+  it is at least 6 and higher than any score the country had in the twelve months before.
 
 Measurements and publishers' records only: no probability, no warning. An IFRC appeal shows where the IFRC asked
 for money, not every place in need. Method: [`doctrine/method.md`](doctrine/method.md). Feed: `tic-feed/2`
@@ -28,7 +30,7 @@ and `RELIEFWEB_APPNAME` (ReliefWeb's pre-approved appname). Without one, that la
 
 Sources and terms: IFRC GO (non-commercial use with credit; the data bank is not redistributed), WHO (extracts
 for research with acknowledgement; no notice text is kept), OCHA FTS and HPC via HDX HAPI (CC BY-IGO 3.0, each
-dataset's licence read every run) and ReliefWeb (no redistribution: counts, ids, dates and links only). IPC
+dataset's licence read every run), INFORM Severity via HDX (CC BY 4.0; credit INFORM and ACAPS) and ReliefWeb (no redistribution: counts, ids, dates and links only). IPC
 food-security figures are not read while IPC's terms are under review. The feed's own text is CC BY 4.0; the code's licence is below.
 
 ## Licence

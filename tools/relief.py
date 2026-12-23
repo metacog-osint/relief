@@ -31,11 +31,12 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "doctrine" / "kit" / "python"))
 
-from relief import archive, feed, fetch, foodprices, hapi, ifrc, methodpage, reliefweb, who_don, worldmap  # noqa: E402
+from relief import (archive, feed, fetch, foodprices, hapi, ifrc, methodpage, reliefweb, severity,  # noqa: E402
+                    who_don, worldmap)
 from tic_doctrine import contract, registers  # noqa: E402
 from tic_doctrine.lint import check_header  # noqa: E402
 
-LANES = ["ifrc", "who", "hapi", "reliefweb", "foodprices"]
+LANES = ["ifrc", "who", "hapi", "reliefweb", "foodprices", "severity"]
 KEY_NAMES = (hapi.KEY_ENV, reliefweb.KEY_ENV)
 
 
@@ -199,6 +200,39 @@ def _lane_foodprices(raw_dir, now, getter, keys, previous=None):
     return {"records": records, "extra": extra}, recs
 
 
+def _lane_severity(raw_dir, now, getter, keys, previous=None):
+    """INFORM Severity (ACAPS for INFORM) on HDX: the catalogue's list of monthly workbooks, then the latest 13 of
+    them, but only when that list changed since the last read (each is about 2 MB); otherwise the last records."""
+    body, rec = fetch.fetch("hdx-catalogue", severity.PACKAGE_URL, raw_dir, "json", timeout=60, getter=getter, gz=True)
+    recs = [rec]
+    package = json.loads(body)["result"]
+    licence_id = package.get("license_id")
+    resources = severity.monthly_resources(package)[:severity.MONTHS]
+    if not resources:
+        raise ValueError("HDX lists no monthly INFORM Severity workbook")
+    fp = severity.fingerprint(resources)
+    if previous and all((r.get("source") or {}).get("fingerprint") == fp for r in previous) \
+            and all((r.get("source") or {}).get("licence_id") == licence_id for r in previous):
+        sv = previous[0]["severity"]
+        return {"records": previous, "extra": {"published": len(previous), "latest_month": sv["month"],
+                                               "scale": sv.get("scale"), "reused_last_read": True}}, recs
+    months = []
+    for res in resources:
+        if getter is None:
+            time.sleep(1.1)
+        blob, rec = fetch.fetch("inform-severity", res["url"], raw_dir, "xlsx", timeout=180, getter=getter)
+        recs.append(rec)
+        scale, rows = severity.parse(blob)
+        months.append((res, scale, rows))
+    if len(months[0][2]) < severity.MIN_COUNTRIES:
+        raise ValueError(f"the latest INFORM Severity workbook gave only {len(months[0][2])} countries")
+    records, extra = severity.build(months, licence_id, resources[0]["modified"])
+    for r in records:
+        r["source"]["fingerprint"] = fp
+    extra["reused_last_read"] = False
+    return {"records": records, "extra": extra}, recs
+
+
 def _lane_reliefweb(raw_dir, now, getter, keys, previous=None):
     key = keys.get(reliefweb.KEY_ENV)
     if not key:
@@ -224,7 +258,7 @@ def _lane_reliefweb(raw_dir, now, getter, keys, previous=None):
 # Each lane: (raw_dir, now, getter, keys, previous) -> (result, fetch records); previous is the lane's records in
 # the last snapshot.
 LANE_FN = {"ifrc": _lane_ifrc, "who": _lane_who, "hapi": _lane_hapi, "reliefweb": _lane_reliefweb,
-           "foodprices": _lane_foodprices}
+           "foodprices": _lane_foodprices, "severity": _lane_severity}
 
 
 def collect(root: Path = ROOT, getter=None, only: list[str] | None = None, now: str | None = None,
@@ -330,12 +364,12 @@ def build_site(root: Path = ROOT, snapshot: dict | None = None) -> dict[str, str
     return files
 
 
-FEED_LANES = ("ifrc", "who", "hapi", "rw", "rwc", "fp")
+FEED_LANES = ("ifrc", "who", "hapi", "rw", "rwc", "fp", "sev")
 
 
 def build_feeds(feed_doc: dict, out_dir: Path) -> dict[str, str]:
     """Subscribable feeds (kit 0.6.36): Atom and JSON Feed of every item, one pair for the unusual ones, and one per
-    lane (the second part of the item id: ifrc, who, hapi, rw for ReliefWeb disasters, rwc for its country report counts, fp for food prices), under site/feeds/. The lane is set on a copy,
+    lane (the second part of the item id: ifrc, who, hapi, rw for ReliefWeb disasters, rwc for its country report counts, fp for food prices, sev for INFORM Severity), under site/feeds/. The lane is set on a copy,
     so data/feed.geojson is unchanged."""
     from tic_doctrine import feeds as tic_feeds
     copy = json.loads(json.dumps(feed_doc))
@@ -433,6 +467,8 @@ def check_all(root: Path = ROOT) -> list[str]:
         if p.get("appeal") is not None:
             lane, rec = "ifrc", {"place_context": p.get("place_context"), "country": cc0,
                                  "start_date": p["appeal"].get("start_date")}
+        elif p.get("severity") is not None:
+            lane, rec = "severity", {"severity": p["severity"], "country": cc0}
         elif p.get("food_prices") is not None:
             lane, rec = "foodprices", {"food_prices": p["food_prices"], "country": cc0}
             if p["food_prices"].get("level") != feed.ind5(p["food_prices"]):
@@ -448,7 +484,7 @@ def check_all(root: Path = ROOT) -> list[str]:
                                 "published_day": ((p.get("sources") or [{}])[0].get("published_at") or "")[:10]}
         hit = feed.rule(lane, rec, generated)
         if (p.get("tier") == "anomaly") != bool(hit):
-            errs.append(f"{p.get('id')}: tier {p.get('tier')} does not match the RL-IND-1 to RL-IND-5 thresholds")
+            errs.append(f"{p.get('id')}: tier {p.get('tier')} does not match the RL-IND-1 to RL-IND-6 thresholds")
         if p.get("corroboration") != feed.corroboration(lane, rec, generated):
             errs.append(f"{p.get('id')}: " + ("an IFRC appeal or WHO notice is verified on its issuer's own report "
                                               "(event ladder, basis official)" if lane in feed.LADDER_LANES else
@@ -496,7 +532,7 @@ def private_appeals(cmd: str, private: Path, root: Path = ROOT) -> int:
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="Relief: IFRC appeals, WHO outbreak notices, UN plans and WFP food "
-                                             "prices (HDX HAPI) and ReliefWeb disasters.")
+                                             "prices (HDX HAPI), INFORM Severity and ReliefWeb disasters.")
     sub = ap.add_subparsers(dest="cmd", required=True)
     c = sub.add_parser("collect")
     c.add_argument("--only", nargs="*", choices=LANES)

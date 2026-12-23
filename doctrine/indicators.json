@@ -1,7 +1,7 @@
 {
   "program": "relief",
-  "version": "0.4",
-  "note": "Thresholds set (RL-IND-1 and 2 on 16 Nov 2026, RL-IND-3 and 4 on 18 Nov 2026, RL-IND-5 on 23 Dec 2026): an item that meets one is tier anomaly with a baseline_ref (relief/feed.py rule(); check recomputes it). No warning problem yet, so no item carries an indicator_id (the contract would then need a hypothesis); the indicator is named in the item's summary and baseline_ref id.",
+  "version": "0.5",
+  "note": "Thresholds set (RL-IND-1 and 2 on 16 Nov 2026, RL-IND-3 and 4 on 18 Nov 2026, RL-IND-5 and RL-IND-6 on 23 Dec 2026): an item that meets one is tier anomaly with a baseline_ref (relief/feed.py rule(); check recomputes it). No warning problem yet, so no item carries an indicator_id (the contract would then need a hypothesis); the indicator is named in the item's summary and baseline_ref id.",
   "warning_problems": [],
   "indicators": [
     {
@@ -57,6 +57,18 @@
       "text": "Retail food prices in a country's markets rose sharply in its latest month, by HDX Signals' rule for WFP market prices.",
       "series": "wfp_food_prices",
       "rule": "set 23 Dec 2026 (relief-0.6): the median, across the country's commodity series (commodity, unit and currency; Retail; at least 3 series), of the month-on-month change in the national median price over the markets priced in both months, in the country's latest pair of consecutive months. From 10% to 25% is level high; over 25% is level severe; both are tier anomaly. Prices are in local currency",
+      "gentry": {
+        "predictive": true,
+        "diagnostic": false,
+        "unambiguous": true,
+        "collectable": true
+      }
+    },
+    {
+      "id": "RL-IND-6",
+      "text": "A country's INFORM Severity Index score is high and higher than at any time in the year before, by HDX Signals' rule for INFORM Severity.",
+      "series": "inform_severity",
+      "rule": "set 23 Dec 2026 (relief-0.7): the country's score (ACAPS, sheet INFORM Severity - country) in the latest month is at least 6 on the 1 to 10 scale and higher than its highest score in the twelve months before, counting only months on the same scale and needing at least 6 of them scored. Tier anomaly",
       "gentry": {
         "predictive": true,
         "diagnostic": false,

@@ -16,8 +16,11 @@ threshold is met (16 Nov 2026), then "anomaly", a measurement against the place'
 - RL-IND-5: a country whose retail food prices (WFP market monitoring, via HDX HAPI) rose by a median of at least
   10% in its latest month: level "high" from 10% to 25%, "severe" over 25% (HDX Signals' rule for WFP market
   prices). Since 23 Dec 2026 (relief-0.6).
+- RL-IND-6: a country whose INFORM Severity Index score (ACAPS for INFORM, via HDX) is at least 6 and higher than
+  its highest score in the twelve months before, on the same scale, with at least 6 of those months scored (HDX
+  Signals' rule for INFORM Severity). Since 23 Dec 2026 (relief-0.7).
 
-`rule()` is the one statement of all five; the build and `check` both call it.
+`rule()` is the one statement of all six; the build and `check` both call it.
 """
 from __future__ import annotations
 
@@ -35,11 +38,12 @@ from . import places  # noqa: E402
 PROGRAM = "relief"
 NAME = "Relief"
 SITE = "https://relief.theintelligence.company"  # planned address; no DNS or Pages project yet
-METHOD = "relief-0.6"  # 0.2: RL-IND-1/2 (16 Nov 2026); 0.3: HAPI and ReliefWeb lanes, RL-IND-3/4 (18 Nov);
+METHOD = "relief-0.7"  # 0.2: RL-IND-1/2 (16 Nov 2026); 0.3: HAPI and ReliefWeb lanes, RL-IND-3/4 (18 Nov);
 #                        0.4: regional and global IFRC appeals placed by their emergency's countries (26 Nov);
 #                        0.5: RL-IND-1 counts emergencies, not appeals; anticipatory allocations tagged; an appeal
 #                        whose GO country is missing or contradicted by its name is placed by its code (9 Dec);
-#                        0.6: WFP food-price lane and RL-IND-5 (23 Dec)
+#                        0.6: WFP food-price lane and RL-IND-5 (23 Dec);
+#                        0.7: INFORM Severity lane and RL-IND-6 (23 Dec)
 LANGUAGE_KEY = "https://github.com/metacog-osint/tic-doctrine/blob/main/docs/language-key.md"
 CONTRACT_REV = "2.2"  # feed contract revision 2.2; last_change is filled by the kit's history step
 
@@ -89,9 +93,18 @@ SOURCES["foodprices"] = {
     "independence_group": "wfp", "source_type": "UN agency (market price monitoring)",
     "descriptor": "WFP's monthly retail prices of staple foods in a country's markets, as its market monitoring "
                   "records them, in local currency."}
+SOURCES["severity"] = {
+    "id": "inform-severity", "publisher": "INFORM Severity Index (INFORM; data collection and analysis ACAPS, "
+                                          "methodology European Commission Joint Research Centre), via HDX",
+    "licence": "CC BY 4.0 (HDX dataset inform-global-crisis-severity-index): credit INFORM and ACAPS, link the "
+               "licence, say what was changed; Relief adds the country's highest score in the year before",
+    "licence_url": "https://creativecommons.org/licenses/by/4.0/",
+    "independence_group": "acaps", "source_type": "humanitarian analysis organisation (composite index)",
+    "descriptor": "ACAPS's monthly INFORM Severity Index for a country's humanitarian crisis: a 1 to 10 composite "
+                  "of the crisis's impact, the conditions of the people affected and its complexity."}
 REQUIREMENT = {"ifrc": ["RL-PIR-1", "RL-PIR-2", "RL-EEI-1"], "who": ["RL-PIR-3"],
                "hapi": ["RL-PIR-4", "RL-EEI-2"], "reliefweb": ["RL-PIR-5", "RL-EEI-3"],
-               "foodprices": ["RL-PIR-6", "RL-EEI-4"]}
+               "foodprices": ["RL-PIR-6", "RL-EEI-4"], "severity": ["RL-PIR-7", "RL-EEI-5"]}
 
 
 # Thresholds set 16 Nov 2026.
@@ -103,6 +116,8 @@ IND4_MIN = 10        # RL-IND-4: at least this many reports in 7 days (18 Nov 20
 IND4_P = 0.01        # RL-IND-4: tail probability strictly below this
 IND5_HIGH = 0.10     # RL-IND-5: a median month-on-month rise from 10% to 25% is level high (23 Dec 2026)
 IND5_SEVERE = 0.25   # RL-IND-5: over 25% is level severe
+IND6_MIN = 6.0       # RL-IND-6: an INFORM Severity score of at least this (HDX Signals' floor, 1 to 10 scale)
+IND6_PAST = 6        # RL-IND-6: at least this many scored months, on the same scale, in the twelve before
 
 
 def recent_from(generated: str) -> str:
@@ -148,8 +163,25 @@ def ind5(fp: dict | None) -> str | None:
     return "severe" if ch > IND5_SEVERE else "high" if ch >= IND5_HIGH else None
 
 
+def ind6(sv: dict | None) -> bool:
+    """HDX Signals' INFORM Severity rule: at least 6, and higher than every score in the year before."""
+    sv = sv or {}
+    past = [v for v in (sv.get("past") or {}).values() if isinstance(v, (int, float))]
+    score = sv.get("score")
+    return (isinstance(score, (int, float)) and sv.get("scale") == "1-10" and score >= IND6_MIN
+            and len(past) >= IND6_PAST and score > max(past))
+
+
 def rule(lane: str, r: dict, generated: str) -> dict | None:
     """The anomaly a record meets, or None. `r` is a collected record (or an item's equivalent fields)."""
+    if lane == "severity":
+        sv = r.get("severity")
+        if not ind6(sv):
+            return None
+        months = sorted(sv["past"])
+        return {"indicator": "RL-IND-6",
+                "baseline_ref": {"id": f"relief-inform-severity-{r['country']}", "type": "rolling",
+                                 "version": METHOD, "window": f"{months[0]} to {months[-1]}"}}
     if lane == "foodprices":
         fp = r.get("food_prices")
         level = ind5(fp)
@@ -416,8 +448,33 @@ def fp_summary(r: dict) -> str:
     return " ".join(bits)
 
 
+def sev_title(r: dict) -> str:
+    sv = r["severity"]
+    return f"INFORM Severity, {_name(r['country'])}: {sv['score']:.1f} in {_month_text(sv['month'])}"
+
+
+def sev_summary(r: dict) -> str:
+    sv, cr = r["severity"], r.get("crisis") or {}
+    cat = f", category {sv['category_name']}" if sv.get("category_name") else ""
+    bits = [f"The INFORM Severity Index (ACAPS) scores {_name(r['country'])} {sv['score']:.1f} on its 1 to 10 scale "
+            f"in {_month_text(sv['month'])}{cat}, for {cr.get('name') or 'its crisis'}."]
+    if sv.get("trend"):
+        bits.append(f"ACAPS's trend over the last three months: {sv['trend'].lower()}.")
+    if sv.get("past_max") is not None:
+        bits.append(f"Its highest score in the {sv['past_months']} scored months before, on the same scale, was "
+                    f"{sv['past_max']:.1f}.")
+    if ind6(sv):
+        bits.append("Unusual (RL-IND-6): at least 6 and higher than any score in the year before, by HDX Signals' "
+                    "rule for INFORM Severity.")
+    bits.append("The index is ACAPS's composite of the crisis's impact, people's conditions and its complexity; it "
+                "is not a count of need.")
+    return " ".join(bits)
+
+
 def summary(r: dict, generated: str) -> str:
     lane = r["lane"]
+    if lane == "severity":
+        return sev_summary(r)
     if lane == "foodprices":
         return fp_summary(r)
     if lane == "ifrc":
@@ -453,7 +510,8 @@ def event_times(r: dict) -> dict:
                   "who": (r.get("published_day"), None),
                   "hapi": (r.get("period_start"), r.get("period_end")),
                   "reliefweb": (r.get("event_day") or r.get("created_day"), None),
-                  "foodprices": (r.get("period_start"), None)}[lane]
+                  "foodprices": (r.get("period_start"), None),
+                  "severity": (r.get("period_start"), None)}[lane]
     if not start:
         return {}
     out = {"event_start": _midnight(start), "event_time_precision": "day"}
@@ -499,6 +557,10 @@ def signal(lane: str, r: dict, hit: dict) -> dict:
     if hit["indicator"] == "RL-IND-5":
         return {"name": "food_price_change_month_on_month", "value": r["food_prices"]["change"], "unit": "share",
                 "tail": "high"}
+    if hit["indicator"] == "RL-IND-6":
+        sv = r["severity"]
+        return {"name": "inform_severity_index", "value": sv["score"], "unit": "index (1-10)",
+                "expected": sv["past_max"], "tail": "high", "baseline_n": sv["past_months"]}
     if hit["indicator"] == "RL-IND-3":
         n = r["needs"]
         return {"name": "people_in_need", "value": n["people_in_need"], "unit": "people",
@@ -519,7 +581,8 @@ def feature(r: dict, generated: str) -> dict:
         "tier": "anomaly" if hit else "routine",
         "status": "actual", "msg_type": "new", "human_review": "none", "us_person_data": "none",
         "status_class": "reported", "product_category": "current", "published_at": generated,
-        "pmesii_pt": ["economic", "social"] if lane == "foodprices" else ["social"],
+        "pmesii_pt": (["economic", "social"] if lane == "foodprices" else
+                      ["political", "social"] if lane == "severity" else ["social"]),
         "ie_aspect": ["physical", "human"], "ascope": ["people", "events"],
         "requirement_ids": REQUIREMENT[lane], "method_version": METHOD,
         "visual": {"type": "page", "url": f"{SITE}/#{iid}"},
@@ -601,6 +664,22 @@ def feature(r: dict, generated: str) -> dict:
         if not _utc(fs.get("updated")):
             props["data_as_of_precision"] = "day"
         geom = _geometry([r["country"]])
+    elif lane == "severity":
+        fs = r.get("source") or {}
+        src.update({"title": f"INFORM Severity Index, {_name(r['country'])} {r['severity']['month']}"})
+        props = {**common,
+                 "title": sev_title(r),
+                 "summary": sev_summary(r),
+                 "data_as_of": _utc(fs.get("updated")) or f"{r['period_start']}T00:00:00Z",
+                 "countries": [r["country"]],
+                 "precision_class": "country",
+                 "coverage_fraction": 1.0,
+                 "sources": [src],
+                 "crisis": r.get("crisis"),
+                 "severity": r["severity"]}
+        if not _utc(fs.get("updated")):
+            props["data_as_of_precision"] = "day"
+        geom = _geometry([r["country"]])
     elif lane == "reliefweb":
         src["title"] = rw_title(r)
         props = {**common,
@@ -656,7 +735,8 @@ def health(lanes: dict, records: list[dict]) -> dict:
         d = {"ifrc": lambda: r.get("start_date"), "who": lambda: r.get("published_day"),
              "hapi": lambda: _day_only((r.get("funding_source") or {}).get("updated")),
              "reliefweb": lambda: _day_only(r.get("changed_at")),
-             "foodprices": lambda: _day_only((r.get("source") or {}).get("updated"))}[r["lane"]]()
+             "foodprices": lambda: _day_only((r.get("source") or {}).get("updated")),
+             "severity": lambda: _day_only((r.get("source") or {}).get("updated"))}[r["lane"]]()
         if d and d > newest.get(r["lane"], ""):
             newest[r["lane"]] = d
     out = {}
@@ -700,16 +780,19 @@ def build_feed(records: list[dict], generated: str, health_record: dict | None =
                     "research with acknowledgement, title, date and link only; OCHA FTS and OCHA HPC via HDX HAPI, "
                     "CC BY-IGO 3.0 (https://creativecommons.org/licenses/by/3.0/igo/), amounts and counts as "
                     "published, with Relief's shares and changes added; WFP market prices via HDX HAPI, CC BY-IGO "
-                    "3.0, Relief's national medians and month-on-month changes, not the market prices; ReliefWeb, "
-                    "counts, ids, dates and links only."),
+                    "3.0, Relief's national medians and month-on-month changes, not the market prices; INFORM Severity "
+                    "Index (ACAPS for INFORM) via HDX, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), "
+                    "scores as published, with the year before's highest added; ReliefWeb, counts, ids, dates and "
+                    "links only."),
         "attribution": ("Relief, The Intelligence Company. Sources: IFRC GO "
                         "(International Federation of Red Cross and Red Crescent Societies); WHO Disease Outbreak "
                         "News (World Health Organization); OCHA Financial Tracking Service and OCHA Humanitarian "
                         "Programme Cycle, and WFP market monitoring, via the HDX Humanitarian API (OCHA Centre for "
-                        "Humanitarian Data); ReliefWeb (OCHA)."),
+                        "Humanitarian Data); INFORM Severity Index (INFORM; ACAPS, European Commission JRC), via "
+                        "HDX; ReliefWeb (OCHA)."),
         "language_key": LANGUAGE_KEY,
         "note": ("Measurements and publishers' reports only: no probability, no warning. Tier anomaly marks a "
-                 "count unusual for that place against its own past (RL-IND-1 to RL-IND-4), or a sharp monthly rise in food prices (RL-IND-5), not a warning. IFRC appeals show where the "
+                 "count unusual for that place against its own past (RL-IND-1 to RL-IND-4), a sharp monthly rise in food prices (RL-IND-5) or a country's INFORM Severity score above its past year (RL-IND-6), not a warning. IFRC appeals show where the "
                  "Red Cross and Red Crescent asked for money, not every place in need: crises led by the ICRC, the "
                  "UN or governments may have no IFRC appeal."),
     }
