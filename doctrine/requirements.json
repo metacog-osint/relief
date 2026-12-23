@@ -97,6 +97,24 @@
       "series": [
         "wfp_food_prices"
       ]
+    },
+    {
+      "id": "RL-PIR-7",
+      "type": "pir",
+      "parent": "RL-REQ-1",
+      "question": "How severe is each country's humanitarian crisis this month on the INFORM Severity Index, against its own past year?",
+      "series": [
+        "inform_severity"
+      ]
+    },
+    {
+      "id": "RL-EEI-5",
+      "type": "eei",
+      "parent": "RL-PIR-7",
+      "question": "Which countries' INFORM Severity score is at least 6 and higher than any score they had in the twelve months before?",
+      "series": [
+        "inform_severity"
+      ]
     }
   ]
 }

@@ -48,6 +48,15 @@
       "independence_group": "wfp"
     },
     {
+      "id": "inform-severity",
+      "name": "INFORM Severity Index (ACAPS for INFORM) on HDX: the monthly workbooks of dataset inform-global-crisis-severity-index, sheet INFORM Severity - country, the latest 13 months",
+      "url": "https://data.humdata.org/dataset/inform-global-crisis-severity-index",
+      "licence": "CC BY 4.0 (HDX dataset inform-global-crisis-severity-index, read every run from HDX's catalogue; the workbook's own notice: reuse authorised, provided the source is acknowledged). Credit INFORM and ACAPS (data collection and analysis), European Commission JRC (methodology); Relief adds each country's highest score in the year before",
+      "use": "ingest",
+      "grade": "A2",
+      "independence_group": "acaps"
+    },
+    {
       "id": "hdx-catalogue",
       "name": "HDX catalogue (data.humdata.org/api/3/action/package_show): each HAPI dataset's licence, read every run",
       "url": "https://data.humdata.org",

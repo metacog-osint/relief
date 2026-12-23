@@ -69,9 +69,14 @@
         <dt>In WHO's and IFRC's titles</dt><dd>BVD: Bundibugyo virus disease, a kind of Ebola disease. MERS: Middle East
           respiratory syndrome. Avian influenza A(H5N5), A(H9N2): bird-flu strains, named by their two surface
           proteins.</dd>
-        <dt>RL-IND-1 to RL-IND-5</dt><dd>Relief's five indicators, each explained in its own section: appeals for the
+        <dt>RL-IND-1 to RL-IND-6</dt><dd>Relief's six indicators, each explained in its own section: appeals for the
           country (1), a first WHO notice for the country in two years (2), people in need against last year (3),
-          ReliefWeb's reporting on a disaster or country (4), and a month's rise in food prices (5).</dd>
+          ReliefWeb's reporting on a disaster or country (4), a month's rise in food prices (5), and a country's
+          INFORM Severity score against its past year (6).</dd>
+        <dt>INFORM Severity, ACAPS</dt><dd>The INFORM Severity Index scores how severe each country's humanitarian
+          crisis is, from 1 to 10, every month, from 31 indicators of its impact, people's conditions and its
+          complexity. ACAPS, an independent humanitarian analysis group, collects the data; the European Commission's
+          Joint Research Centre wrote the method.</dd>
         <dt>WFP</dt><dd>The World Food Programme, the UN's food agency. Its market monitoring records the prices of
           staple foods in markets country by country, every month.</dd>
         <dt>How checked</dt><dd>Each row says how far it is checked. <strong>Official record</strong>: the
@@ -210,6 +215,22 @@
     </details>
   </section>
   </div>
+  <div id="sec-severity" data-tab-label="Severity">
+  <section class="card" aria-labelledby="sv-h">
+    <div class="card-head"><h2 id="sv-h" title="Indicator RL-IND-6">How severe each country's crisis is this month, against its past year</h2>
+      <p class="muted small">ACAPS's INFORM Severity Index for each country, from 1 to 10, in its latest month, with
+        the country's highest score in the twelve months before. A score of at least 6 that is higher than any in
+        that year is marked (indicator RL-IND-6, the rule HDX Signals uses for this index). The index moved from a 1 to
+        5 scale to 1 to 10 in January 2026, so only months on the new scale are compared. The index ranks crises
+        against each other; it is not a count of people in need.</p></div>
+    <p id="sv-none" class="small" hidden>No country's score is at least 6 and above its highest in the year before.</p>
+    <div class="scroll" id="sv-box"><table id="sv"></table></div>
+    <details class="rest" id="sv-rest" hidden>
+      <summary id="sv-rest-sum"></summary>
+      <div class="scroll"><table id="sv-near"></table></div>
+    </details>
+  </section>
+  </div>
   <div id="sec-method" data-tab-label="Method">
   <section class="card" id="method" aria-labelledby="me-h">
     <div class="card-head"><h2 id="me-h">Method and licences</h2></div>
@@ -241,6 +262,11 @@
             (<a href="https://creativecommons.org/licenses/by/3.0/igo/" rel="noopener">licence</a>): Relief's own national
             medians and monthly changes are shown, not the market prices. Source: World Food Programme, via HDX HAPI,
             OCHA Centre for Humanitarian Data</td></tr>
+          <tr><td>INFORM Severity Index (ACAPS for INFORM), on HDX</td><td>The monthly workbooks of HDX dataset
+            inform-global-crisis-severity-index, the latest thirteen months; the licence is read from HDX every
+            run</td><td>CC BY 4.0 (<a href="https://creativecommons.org/licenses/by/4.0/" rel="noopener">licence</a>):
+            scores as ACAPS publishes them, with the year before's highest added by Relief. Source: INFORM Severity
+            Index; data collection and analysis ACAPS, methodology European Commission Joint Research Centre</td></tr>
         </tbody>
       </table></div>
       <p class="small">How checked: each IFRC appeal or allocation and each WHO notice is the issuer's own report
@@ -271,7 +297,7 @@
     <a href="feeds/feed.json">JSON Feed</a>), <a href="feeds/unusual.xml">unusual items only</a>, or one source:
     <a href="feeds/lane/ifrc.xml">IFRC appeals</a>, <a href="feeds/lane/who.xml">WHO outbreak notices</a>,
     <a href="feeds/lane/hapi.xml">funding and needs plans</a>, <a href="feeds/lane/rw.xml">ReliefWeb disasters</a>,
-    <a href="feeds/lane/rwc.xml">ReliefWeb country reports</a>, <a href="feeds/lane/fp.xml">food prices</a>.
+    <a href="feeds/lane/rwc.xml">ReliefWeb country reports</a>, <a href="feeds/lane/fp.xml">food prices</a>, <a href="feeds/lane/sev.xml">INFORM Severity</a>.
     Every file is listed in <a href="feeds/index.json">feeds/index.json</a>.</p>
 </footer>
 <script src="tic-tabs.js"></script>

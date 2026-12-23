@@ -1,7 +1,7 @@
-# Method: Relief, relief-0.6
+# Method: Relief, relief-0.7
 
 ## What it measures
-Five publishers' own records, read each run from their public APIs (the last three with a key):
+Six publishers' own records, read each run from their public APIs and HDX (three of them with a key):
 
 - **IFRC appeals** (IFRC GO). Every Emergency Appeal and DREF allocation the IFRC marks Active, plus any appeal
   that started in the last 90 days: hazard, country, amounts requested and funded (Swiss francs, as IFRC states
@@ -44,11 +44,16 @@ Five publishers' own records, read each run from their public APIs (the last thr
   first day of the month four months back. One item per country: the median month-on-month change of its foods'
   prices in its own latest pair of consecutive months (see How unusual below). The market prices themselves are not
   published.
+- **INFORM Severity** (ACAPS for INFORM, on HDX). The monthly workbooks of the INFORM Severity Index, the latest
+  thirteen months, sheet "INFORM Severity - country": one item per country, its score on the index's 1 to 10 scale
+  in the latest month, its category (Very Low to Very High), ACAPS's three-month trend and reliability, the crisis
+  that stands for the country, and its scores in the twelve months before. The workbooks are read again only when
+  HDX's list of them changes.
 
 Each item is the publisher's report (kind observation, status reported, source grade A2); a ReliefWeb country count
 is Relief's own count of ReliefWeb's posts (status assessed), and a food-price item is Relief's own median of WFP's
-prices (status assessed). Nothing here is a judgment, a probability or a warning. An item is tier anomaly when it
-meets one of RL-IND-1 to RL-IND-5 below: unusual for that place against its own past, still a measurement.
+prices (status assessed). An INFORM Severity item is ACAPS's own score (status reported). Nothing here is a judgment, a probability or a warning. An item is tier anomaly when it
+meets one of RL-IND-1 to RL-IND-6 below: unusual for that place against its own past, still a measurement.
 
 ## How unusual for this place
 - **Appeals.** For each country, the number of emergencies that drew their first IFRC appeal in the last 90 days,
@@ -89,6 +94,13 @@ meets one of RL-IND-1 to RL-IND-5 below: unusual for that place against its own 
   currency, as WFP reports them, so a fall in the currency shows as a rise in prices. A month is WFP's reference
   month; some countries' months run from the 15th to the 14th (Sudan's November is 15 Nov to 14 Dec). An item's
   `event_start` is the start of its latest month, with no `event_end`: the prices stand until WFP's next month.
+- **INFORM Severity.** **RL-IND-6** (set 23 Dec 2026, HDX Signals' rule for INFORM Severity as its code has it since
+  August 2026): a country's score in the latest month is at least 6 and higher than its highest score in the twelve
+  months before. Only months on the same scale count: the index ran from 1 to 5 until December 2025 and from 1 to 10
+  from January 2026, and each workbook states its scale. HDX Signals needs all twelve months; Relief needs at least 6
+  of them scored, because December 2026 has only eleven months on the new scale. HDX Signals' second level (the
+  highest in three years) is not computed: Relief reads one year. An item's `event_start` is the start of the
+  index's month, with no `event_end`.
 
 ## What it cannot show
 - An IFRC appeal shows where the Red Cross and Red Crescent asked for money. Crises the ICRC leads (most armed
@@ -109,6 +121,11 @@ meets one of RL-IND-1 to RL-IND-5 below: unusual for that place against its own 
 - A WHO notice dates WHO's publication, often weeks after the member state notified WHO. The notice text is not
   kept, under WHO's terms, so the notification date is on WHO's page only.
 
+- An INFORM Severity score is ACAPS's composite of 31 indicators of a crisis's impact, the conditions of the
+  people affected and its complexity. It ranks how severe crises are against each other; it is not a count of
+  people in need, and ACAPS says it should not drive operational decisions about one crisis. A rise of 0.1 meets
+  RL-IND-6 when the score is already at its year's high.
+
 ## Terms
 - IFRC GO: non-commercial use such as research; maps, charts and analyses allowed; the data bank is not copied or
   redistributed. The ten-year read is used for counts and links only; only active and recent appeals are published.
@@ -124,6 +141,11 @@ meets one of RL-IND-1 to RL-IND-5 below: unusual for that place against its own 
 - WFP food prices via HDX HAPI: dataset global-wfp-food-prices, CC BY-IGO 3.0, read from HDX's catalogue every run
   (the licence recorded on 23 Dec 2026 is used if the catalogue cannot be read). Credit: WFP, via HDX HAPI. Relief
   publishes its own national medians and monthly changes, with the three largest rises named, not the market prices.
+- INFORM Severity on HDX: dataset inform-global-crisis-severity-index, CC BY 4.0 (read from HDX's catalogue every
+  run; the workbook's own notice: "Reuse is authorised, provided the source is acknowledged"). Credit: INFORM
+  Severity Index; ACAPS collects and analyses the data, and the European Commission's Joint Research Centre is
+  responsible for the methodology. Relief publishes each country's score, category, trend, reliability, drivers
+  and crisis name as ACAPS gives them, and adds its highest score in the year before.
 - ReliefWeb: personal, non-commercial use, with no right to redistribute, compile or create derivative works. Only
   counts, ids (ReliefWeb id, GLIDE), types, countries, status, dates and links are published, with titles Relief
   writes from them; never ReliefWeb's disaster names or descriptions, or any report's text. The appname is added to
@@ -149,16 +171,18 @@ publishes. `first_reported_at` and `verified_at` are the issuer's own date, to t
 notice's publication date (midnight UTC, never after the feed's time). Verified means the issuer reported it; it says
 nothing about the size of the need or the outbreak.
 
-Outside the ladder, with no member: HAPI plans and needs (`RL-HAPI-*`), ReliefWeb's counts (`RL-RWC-*`) and WFP food
-prices (`RL-FP-*`), which are measurements, and ReliefWeb's disaster records (`RL-RW-*`), which index other publishers' reports (an aggregator is
+Outside the ladder, with no member: HAPI plans and needs (`RL-HAPI-*`), ReliefWeb's counts (`RL-RWC-*`), WFP food
+prices (`RL-FP-*`) and INFORM Severity scores (`RL-SEV-*`), which are measurements, and ReliefWeb's disaster records (`RL-RW-*`), which index other publishers' reports (an aggregator is
 not an origin) and whose origins Relief does not read. `check` recomputes the member from each item's own fields.
 
 ## Next lanes (planned)
 IPC phases (not read while IPC's terms conflict with HDX's listing; also needs an API token); needs by first-level region from HAPI for a
-map; UNHCR refugee figures and the INFORM risk index (both open licences, in HAPI). IOM DTM is link-only (its terms
+map; UNHCR refugee figures and the INFORM Risk index (both open licences, in HAPI). IOM DTM is link-only (its terms
 forbid redistribution).
 
 ## Change log
+- relief-0.7 (23 Dec 2026): INFORM Severity lane (`RL-SEV-*`, one item per country) and RL-IND-6 (a score of at
+  least 6 above the country's highest in the year before, HDX Signals' rule).
 - relief-0.6 (23 Dec 2026): WFP food-price lane through HDX HAPI (`RL-FP-*`, one item per country) and RL-IND-5
   (median month-on-month rise of at least 10% high, over 25% severe, HDX Signals' rule).
 - relief-0.1 (16 Nov 2026): first slice, IFRC appeals and WHO Disease Outbreak News.

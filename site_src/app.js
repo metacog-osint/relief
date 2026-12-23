@@ -44,7 +44,8 @@
     hapi: ["Official record", "OCHA's own plan figures (FTS and HPC); funding is what donors and agencies report to OCHA. Status reported, source grade A2; outside the event ladder."],
     reliefweb: ["Listed by ReliefWeb", "A disaster as ReliefWeb lists it, with its status. Status reported, source grade A2; outside the event ladder."],
     count: ["Measured", "Relief's own count, set against the place's own past. Status assessed; outside the event ladder."],
-    price: ["Measured", "Relief's own medians of WFP's market prices, against the month before. Status assessed; outside the event ladder."]
+    price: ["Measured", "Relief's own medians of WFP's market prices, against the month before. Status assessed; outside the event ladder."],
+    index: ["Published index", "ACAPS's own INFORM Severity score, set by Relief against the country's past year. Status reported, source grade A2; outside the event ladder."]
   };
   function checked(kind) {
     var c = CHECKED[kind];
@@ -71,7 +72,7 @@
     document.getElementById(ids.near).innerHTML = near.length ? body(near, false) : "";
   }
 
-  var S, NAMES, appeals = [], notices = [], plans = [], disasters = [], prices = [], filtered = [];
+  var S, NAMES, appeals = [], notices = [], plans = [], disasters = [], prices = [], scores = [], filtered = [];
   function cname(c) { return NAMES[c] || c; }
 
   // "Current": IFRC marks it Active and its end date has not passed. IFRC keeps many appeals Active long after
@@ -119,7 +120,7 @@
   // One sentence from this collection: what is unusual against the place's own past, by indicator, from each
   // item's own `unusual` field (set at build from relief/feed.py's rule). Each part links to its section.
   function reading() {
-    var c1 = {}, n2 = 0, n3 = 0, d4 = 0, c4 = 0, n5 = 0;
+    var c1 = {}, n2 = 0, n3 = 0, d4 = 0, c4 = 0, n5 = 0, n6 = 0;
     S.items.forEach(function (i) {
       if (!i.unusual || i.in_feed === false) { return; }
       if (i.unusual === "RL-IND-1") { c1[i.country] = true; }
@@ -127,6 +128,7 @@
       else if (i.unusual === "RL-IND-3") { n3 += 1; }
       else if (i.unusual === "RL-IND-4") { if (i.record === "country") { c4 += 1; } else { d4 += 1; } }
       else if (i.unusual === "RL-IND-5") { n5 += 1; }
+      else if (i.unusual === "RL-IND-6") { n6 += 1; }
     });
     var n1 = Object.keys(c1).length, parts = [];
     function part(sec, n, text) { parts.push('<a href="#' + sec + '"><b>' + esc(num(n)) + "</b> " + esc(text) + "</a>"); }
@@ -138,6 +140,7 @@
         [d4 ? "<b>" + esc(num(d4)) + "</b> " + (d4 === 1 ? "disaster" : "disasters") : "", c4 ? "<b>" + esc(num(c4)) + "</b> " + (c4 === 1 ? "country" : "countries") : ""]
           .filter(Boolean).join(" and ") + "</a>");
     }
+    if (n6) { part("sec-severity", n6, (n6 === 1 ? "country's INFORM Severity score is above its" : "countries' INFORM Severity scores are above their") + " past year's highest"); }
     if (n5) { part("sec-food", n5, (n5 === 1 ? "country's" : "countries'") + " food prices rose at least 10% in a month"); }
     var text;
     if (!parts.length) {
@@ -274,6 +277,32 @@
       }, 80);
   }
 
+  // ACAPS's INFORM Severity Index, one row per country. RL-IND-6 (23 Dec 2026), as in relief/feed.py ind6: at least
+  // 6 and higher than every score in the year before (same scale, at least 6 months scored).
+  function sevHit(sv) {
+    var past = Object.keys(sv.past || {}).map(function (k) { return sv.past[k]; });
+    return sv.scale === "1-10" && sv.score >= 6 && past.length >= 6 && sv.score > Math.max.apply(null, past);
+  }
+  function severityTable() {
+    var head = "<thead><tr><th scope='col'>Country</th><th scope='col'>Crisis</th><th scope='col'>Month</th>" +
+      "<th scope='col' title='INFORM Severity Index, 1 to 10'>Score</th>" +
+      "<th scope='col' title='The highest score in the twelve months before, on the same scale'>Year's high before</th>" +
+      "<th scope='col' title='ACAPS&#39;s trend over the last three months'>Trend</th>" + CHECK_TH + "</tr></thead>";
+    // Closest to the threshold first: the score against the year's high before, then the score.
+    function margin(sv) { return sv.past_max === null || sv.past_max === undefined ? -99 : Math.min(sv.score - 6, sv.score - sv.past_max); }
+    var rows = scores.slice().sort(function (x, y) { return margin(y.severity) - margin(x.severity) || y.severity.score - x.severity.score; });
+    split({ none: "sv-none", box: "sv-box", table: "sv", rest: "sv-rest", sum: "sv-rest-sum", near: "sv-near" },
+      head, rows, function (r) { return sevHit(r.severity); }, function (r, isHit) {
+        var sv = r.severity;
+        var hi = sv.past_max === null || sv.past_max === undefined ? '<span class="muted">–</span>' :
+          esc(sv.past_max.toFixed(1)) + ' <span class="muted small">(' + esc(sv.past_months) + " months)</span>";
+        return '<tr id="' + esc(r.id) + '"><td>' + esc(cname(r.country)) + "</td><td class='small'>" + esc((r.crisis || {}).name || "") + "</td><td>" +
+          esc(monthText(sv.month)) + "</td><td>" + (isHit ? '<span class="badge badge-warn">' : "<span>") + esc(sv.score.toFixed(1)) +
+          (sv.category_name ? ' <span class="small">' + esc(sv.category_name) + "</span>" : "") + "</span></td><td>" + hi + "</td><td>" +
+          esc(sv.trend || "") + "</td><td>" + checked("index") + "</td></tr>";
+      }, 80);
+  }
+
   // The map above the sections: what each country's UN-coordinated plans require and have had funded, summed
   // over its plans, and the WHO notices naming it. Drawn once the outlines (data/world.json) have loaded.
   var WORLD = null;
@@ -331,7 +360,7 @@
   }
 
   function lanes() {
-    var label = { ifrc: "IFRC GO appeals", who: "WHO Disease Outbreak News", hapi: "HDX HAPI (OCHA FTS funding, OCHA HPC needs)", reliefweb: "ReliefWeb disasters and report counts", foodprices: "HDX HAPI (WFP market food prices)" };
+    var label = { ifrc: "IFRC GO appeals", who: "WHO Disease Outbreak News", hapi: "HDX HAPI (OCHA FTS funding, OCHA HPC needs)", reliefweb: "ReliefWeb disasters and report counts", foodprices: "HDX HAPI (WFP market food prices)", severity: "INFORM Severity Index (ACAPS, on HDX)" };
     document.getElementById("lanes").innerHTML = "<ul class='small'>" + Object.keys(S.lanes).map(function (k) {
       var l = S.lanes[k];
       var st = l.status === "ok" ? "read " + when(l.fetched_at) + ", " + num(l.items) + " items" :
@@ -341,7 +370,7 @@
   }
 
   function render() {
-    tiles(); reading(); drawMap(); unusual(); funding(); whoTable(); planTable(); rwTables(); foodTable(); applyFilters(); lanes();
+    tiles(); reading(); drawMap(); unusual(); funding(); whoTable(); planTable(); rwTables(); foodTable(); severityTable(); applyFilters(); lanes();
     document.getElementById("asof").textContent = "Collected " + when(S.generated_at) + " · method " + S.method_version;
     if (location.hash) { var el = document.getElementById(location.hash.slice(1)); if (el) { el.scrollIntoView(); } }
   }
@@ -355,6 +384,7 @@
     plans = S.items.filter(function (i) { return i.lane === "hapi"; });
     disasters = S.items.filter(function (i) { return i.lane === "reliefweb" && i.record === "disaster"; });
     prices = S.items.filter(function (i) { return i.lane === "foodprices"; });
+    scores = S.items.filter(function (i) { return i.lane === "severity"; });
     ["f-type", "f-q", "f-past"].forEach(function (id) { document.getElementById(id).addEventListener("input", applyFilters); });
     if (T && T.mountSettings) { T.mountSettings(document.getElementById("time-settings")); }
     if (T && T.onChange) { T.onChange(render); }

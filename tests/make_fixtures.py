@@ -13,7 +13,10 @@ HDX HAPI (CC BY-IGO): the funding and needs rows of ten countries, the resources
 licence id from HDX's catalogue (nothing else of the catalogue reply). ReliefWeb (no redistribution): 20 current
 disasters with ReliefWeb's name replaced by a marker the terms scan catches, and the two report-count replies,
 which are counts only. WFP food prices (CC BY-IGO): the Retail rows of six countries, at most six series and four
-markets each, the resource they cite and the dataset's licence id.
+markets each, the resource they cite and the dataset's licence id. INFORM Severity (CC BY 4.0): the thirteen
+monthly workbooks cut to the country sheet's rows for 32 countries (the three that meet RL-IND-6 in December 2026,
+then the first others), written again as small workbooks
+(tests/xlsx_fixture.py), and the catalogue reply cut to the licence id and each workbook's name, id, link and time.
 """
 from __future__ import annotations
 
@@ -22,6 +25,7 @@ import gzip
 import json
 import os
 import urllib.parse
+from datetime import date
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -139,6 +143,42 @@ def foodprices_fixtures() -> None:
     print(f"fixtures: food prices {len(keep)} rows, {len(res)} resources")
 
 
+SEV_REQUIRED = ("BGD", "CMR", "ECU", "AFG", "SDN", "UKR", "HTI")
+SEV_COUNT = 32   # above severity.MIN_COUNTRIES, so the lane's own floor holds in the tests
+
+
+def severity_fixtures() -> None:
+    import sys
+    sys.path.insert(0, str(ROOT))
+    sys.path.insert(0, str(ROOT / "tests"))
+    from relief import severity
+    from xlsx_fixture import workbook
+    pkg = json.loads(latest("hdx-catalogue", f"id={severity.DATASET}"))["result"]
+    res = severity.monthly_resources(pkg)[:severity.MONTHS]
+    rows = [json.loads(line) for line in (RAW / "index.jsonl").read_text(encoding="utf-8").splitlines()]
+    sha = {r["url"]: r["sha256"][:12] for r in rows if r["source_id"] == "inform-severity"}
+    _, latest_rows = severity.parse((RAW / "inform-severity" / f"{sha[res[0]['url']]}.xlsx").read_bytes())
+    pick = list(SEV_REQUIRED) + [c["iso3"] for c in latest_rows if c["iso3"] not in SEV_REQUIRED]
+    pick = set(pick[:SEV_COUNT])
+    for r in res:
+        if r["url"] not in sha:
+            raise SystemExit(f"no raw copy of {r['name']}: run tools/relief.py collect --only severity first")
+        scale, recs = severity.parse((RAW / "inform-severity" / f"{sha[r['url']]}.xlsx").read_bytes())
+        keep = []
+        for c in recs:
+            if c["iso3"] in pick:
+                lu = c["last_updated"]
+                day = (date.fromisoformat(lu) - date(1899, 12, 30)).days if lu else None
+                keep.append({**c, "drivers": ",".join(c["drivers"]), "country_name": c["iso3"], "last_updated": day})
+        y, m = r["month"].split("-")
+        (OUT / f"inform_severity_{y}{m}.xlsx").write_bytes(workbook(f"{y}-{m}", keep, scale=scale or "1-10"))
+    dump(f"hdx_package_{severity.DATASET}.json",
+         {"result": {"name": severity.DATASET, "license_id": pkg["license_id"],
+                     "resources": [{"id": r["id"], "name": r["name"], "url": r["url"], "last_modified": r["modified"]}
+                                   for r in res]}})
+    print(f"fixtures: INFORM Severity {len(res)} workbooks, {len(pick)} countries")
+
+
 def reliefweb_fixtures() -> None:
     dis = strip_echo(json.loads(latest("reliefweb-api", "/disasters?")))
     dis["data"] = dis["data"][:20]
@@ -159,16 +199,18 @@ def reliefweb_fixtures() -> None:
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--only", nargs="*", choices=["ifrc", "who", "hapi", "reliefweb", "foodprices"])
+    ap.add_argument("--only", nargs="*", choices=["ifrc", "who", "hapi", "reliefweb", "foodprices", "severity"])
     args = ap.parse_args()
     OUT.mkdir(parents=True, exist_ok=True)
-    only = set(args.only or ["ifrc", "who", "hapi", "reliefweb", "foodprices"])
+    only = set(args.only or ["ifrc", "who", "hapi", "reliefweb", "foodprices", "severity"])
     if "hapi" in only:
         hapi_fixtures()
     if "reliefweb" in only:
         reliefweb_fixtures()
     if "foodprices" in only:
         foodprices_fixtures()
+    if "severity" in only:
+        severity_fixtures()
     if not only & {"ifrc", "who"}:
         return
     active = json.loads(latest("ifrc-go-appeals", "status=0"))
