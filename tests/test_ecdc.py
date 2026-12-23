@@ -159,6 +159,24 @@ class Lane(unittest.TestCase):
         f.write_text('{"x": "<div class=\\"wysiwyg-content clearfix\\">text</div>"}', encoding="utf-8")
         self.assertTrue(any("ECDC listing HTML" in e for e in cli.terms_scan([f], keys={})))
 
+    def test_default_view_is_filtered_by_relief(self):
+        """ECDC's default view: every type, 25 a page, the same page whatever the page number."""
+        cards = [card(f"2026-eip-{i:05d}", f"2026-11-{1 + i % 14:02d}", f"Event {i} - Chad - 2026") for i in range(12)]
+        cards += [card(f"2023-irv-{i:05d}", f"2026-11-{1 + i % 14:02d}", f"Respiratory overview, week {i}, 2026")
+                  .replace(">Outbreaks<", ">Periodic monitoring<") for i in range(13)]
+
+        def default_view(url, timeout):
+            if "ecdc.europa.eu" in url:
+                return page(cards, total=680)
+            return getter(url, timeout)
+        snap = cli.collect(self.tmp, getter=default_view, now=NOW, keys=KEYS, only=["ecdc"])
+        self.assertEqual(snap["lanes"]["ecdc"]["status"], "ok")
+        ex = snap["extra"]["ecdc"]
+        self.assertEqual((ex["filter_applied"], ex["read_complete"], ex["other_types_left_out"], ex["pages"]),
+                         (False, False, 13, 2), "a page that adds nothing new ends the read")
+        self.assertEqual(len(snap["records"]["ecdc"]), 12)
+        self.assertTrue(all(r["event_type"] == "Outbreaks" for r in snap["records"]["ecdc"]))
+
     def test_short_read_fails_the_lane(self):
         def short(url, timeout):
             if "ecdc.europa.eu" in url:

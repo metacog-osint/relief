@@ -110,9 +110,13 @@ def _lane_who(raw_dir, now, getter, keys, previous=None):
 
 def _lane_ecdc(raw_dir, now, getter, keys, previous=None):
     """ECDC's public health events listing, type Outbreaks, newest first, page by page until a page reaches past the
-    publishing window, ECDC's stated total is read, or MAX_PAGES (about 1 call a second)."""
+    publishing window, a page adds nothing new, ECDC's stated total is read, or MAX_PAGES (about 1 call a second).
+
+    ECDC has served some clients its default view for the same address (active events of every type, 25 a page, the
+    filter and sort not applied), so the lane keeps only the Outbreaks entries itself and records whether the filter
+    held; when it did not, the read covers active events only and is never complete."""
     cutoff = (_today(now) - timedelta(days=ecdc.PUBLISH_DAYS)).isoformat()
-    entries, recs, total = [], [], None
+    entries, recs, total, seen = [], [], None, set()
     for page in range(ecdc.MAX_PAGES):
         if page and getter is None:
             time.sleep(1.1)
@@ -121,15 +125,22 @@ def _lane_ecdc(raw_dir, now, getter, keys, previous=None):
         recs.append(rec)
         got, stated = ecdc.parse_page(body)
         total = stated if stated is not None else total
-        entries += got
-        if len(got) < ecdc.PER_PAGE or (total is not None and len(entries) >= total) \
+        new = [e for e in got if e["url"] not in seen]
+        seen.update(e["url"] for e in new)
+        entries += new
+        if not new or (total is not None and len(entries) >= total) \
                 or min((e["update_day"] for e in got), default="") < cutoff:
             break
     if len(entries) < ecdc.MIN_ENTRIES:
-        raise ValueError(f"ECDC's listing gave only {len(entries)} outbreak entries")
-    complete = total is not None and len(entries) >= total
-    records, extra = ecdc.build(entries, _today(now), complete)
-    extra["stated_total"] = total
+        raise ValueError(f"ECDC's listing gave only {len(entries)} entries")
+    outbreaks = [e for e in entries if e["event_type"] == ecdc.OUTBREAKS]
+    filtered = len(outbreaks) == len(entries)
+    if not outbreaks:
+        raise ValueError("ECDC's listing gave no Outbreaks entries")
+    complete = filtered and total is not None and len(entries) >= total
+    records, extra = ecdc.build(outbreaks, _today(now), complete)
+    extra.update({"stated_total": total, "filter_applied": filtered, "pages": len(recs),
+                  "other_types_left_out": len(entries) - len(outbreaks)})
     return {"records": records, "extra": extra}, recs
 
 

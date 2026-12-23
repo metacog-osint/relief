@@ -35,7 +35,9 @@ Seven publishers' own records, read each run from their public APIs, HDX and ECD
   one update of an event, under an event id that stays the same across updates; Relief groups them and publishes one
   item per event updated in the last 365 days: ECDC's latest title, the disease and place read from it, the
   countries named, ECDC's status (ECDC marks active events; others show none), the latest and first update dates
-  read and the number of updates, and a link to the latest update.
+  read and the number of updates, and a link to the latest update. ECDC has served some readers its default view
+  for the same address (active events of every type, 25 a page); Relief then keeps the Outbreaks entries itself, the
+  read covers active events only, and the snapshot records that the filter did not hold (`filter_applied`).
 - **UN-coordinated plans** (OCHA's Financial Tracking Service, through the HDX Humanitarian API). Each plan or
   appeal for each country this year (response plans, flash appeals, regional plans): what it requires and the
   funding reported against it, in US dollars, with last year's plan of the same type for that country. FTS's "Not

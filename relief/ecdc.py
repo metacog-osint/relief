@@ -26,9 +26,10 @@ LIST_URL = (BASE + "/en/public-health-events?f%5B0%5D=type%3Aoutbreaks&f%5B1%5D=
             "&items_per_page=50"
             "&sort_bef_combine=publication_date_DESC&page={page}")
 PER_PAGE = 50
-MAX_PAGES = 16         # 625 outbreak updates in Dec 2026; the read stops once a page reaches past PUBLISH_DAYS
+MAX_PAGES = 30         # 625 outbreak updates in Dec 2026; the read stops once a page reaches past PUBLISH_DAYS
+OUTBREAKS = "Outbreaks"  # ECDC's type label; entries of other types (Periodic monitoring) are left out
 PUBLISH_DAYS = 365     # an event is published when its latest update is this recent
-MIN_ENTRIES = 20       # a first page with fewer entries is a changed page, not a quiet month
+MIN_ENTRIES = 20       # a read with fewer entries (of any type) is a changed page, not a quiet month
 LICENCE_URL = "https://creativecommons.org/licenses/by/4.0/"
 NOTICE_URL = BASE + "/en/ecdc-intellectual-property-notices"
 
