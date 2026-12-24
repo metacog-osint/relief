@@ -1,4 +1,4 @@
-# Method: Relief, relief-0.8
+# Method: Relief, relief-0.9
 
 ## What it measures
 Seven publishers' own records, read each run from their public APIs, HDX and ECDC's listing page (three of them with a key):
@@ -132,6 +132,13 @@ meets one of RL-IND-1 to RL-IND-6 below: unusual for that place against its own 
   authority or WHO, so it dates ECDC's update, not the event's onset. ECDC's listing has no indicator in Relief yet:
   every ECDC item is routine. When the read does not reach an event's first update (ECDC has followed some since
   2020), the item has no `event_start` and its summary says so.
+- **WHO and ECDC side by side** (since relief-0.9). A WHO notice and an ECDC event name each other, in the summary
+  and in `notice.ecdc_events` or `ecdc_event.who_notices`, when they share a disease and a country and the WHO
+  notice's date falls within 90 days of the ECDC event's first to latest update read. The disease is read from both
+  titles by a fixed list of disease words (`feed.DISEASE_KEYS`: "MERS" and "Middle East respiratory" are one
+  disease; an influenza subtype such as A(H5N1) is its own, and A(H5) alone does not match it). The sentence uses
+  only fields Relief already keeps (titles, countries, dates, ECDC's status and update count): it says that both
+  publishers name the same disease in the same country at about the same time, not that they report one event.
 
 - An INFORM Severity score is ACAPS's composite of 31 indicators of a crisis's impact, the conditions of the
   people affected and its complexity. It ranks how severe crises are against each other; it is not a count of
@@ -199,6 +206,9 @@ map; UNHCR refugee figures and the INFORM Risk index (both open licences, in HAP
 forbid redistribution).
 
 ## Change log
+- relief-0.9 (23 Dec 2026): WHO notices and ECDC events name each other on a shared disease and country (see WHO
+  and ECDC side by side); a WHO title whose place follows a bare hyphen ("Nipah virus infection-India") is now read,
+  where before it had no country, so RL-IND-2 can now judge those notices.
 - relief-0.8 (23 Dec 2026): ECDC outbreak lane (`RL-ECDC-*`, one item per event from ECDC's public health events
   listing), no indicator.
 - relief-0.7 (23 Dec 2026): INFORM Severity lane (`RL-SEV-*`, one item per country) and RL-IND-6 (a score of at

@@ -132,6 +132,67 @@ class Build(unittest.TestCase):
         self.assertIn("does not reach the first", feed.ecdc_summary({**r, "updates": 2}))
 
 
+
+def _who(title, day, don="DON-1"):
+    from relief import who_don
+    return who_don.record({"Title": title, "PublicationDate": f"{day}T10:00:00Z", "DonId": don, "UrlName": don})
+
+
+def _ecdc(title, first, last, eid="2026-eip-00001", updates=None):
+    rows = [{"event_id": eid, "update_day": last, "title": title, "event_type": "Outbreaks", "status": "Active",
+             "url": f"https://www.ecdc.europa.eu/en/news-events/{eid}-{last}"}]
+    if first != last:
+        rows.append({**rows[0], "update_day": first})
+    r = ecdc.record(rows, True)
+    if updates:
+        r["updates"] = updates
+    return r
+
+
+class Joins(unittest.TestCase):
+    def test_disease_keys(self):
+        self.assertEqual(feed.disease_keys("Middle East respiratory syndrome coronavirus (MERS-CoV) - China"), {"mers"})
+        self.assertEqual(feed.disease_keys("Avian influenza A(H5N1) human cases"), {"flu-h5n1"})
+        self.assertEqual(feed.disease_keys("Influenza A(H5)"), set())
+        self.assertEqual(feed.disease_keys("Arboviral diseases (chikungunya, dengue, Zika)"),
+                         {"chikungunya", "dengue", "zika"})
+
+    def test_same_disease_and_country_join_both_ways(self):
+        w = _who("Middle East respiratory syndrome (MERS) - China", "2026-12-10")
+        e = _ecdc("Middle East respiratory syndrome coronavirus (MERS-CoV) - China", "2026-12-01", "2026-12-21",
+                  updates=3)
+        doc = feed.build_feed([w, e], NOW)
+        self.assertNotIn("ecdc_match", w)   # the caller's records are left as they were
+        by = {f["properties"]["id"][:6]: f["properties"] for f in doc["features"]}
+        wp, ep = by["RL-WHO"], by["RL-ECD"]
+        self.assertEqual(wp["notice"]["ecdc_events"][0]["event_id"], "2026-eip-00001")
+        self.assertIn("ECDC lists an event of the same disease naming China", wp["summary"])
+        self.assertIn("3 updates, latest 21 Dec 2026, status active", wp["summary"])
+        self.assertEqual(ep["ecdc_event"]["who_notices"][0]["published_day"], "2026-12-10")
+        self.assertIn("WHO published a Disease Outbreak News notice of the same disease naming China on 10 Dec 2026",
+                      ep["summary"])
+        regs = registers.ids(ROOT / "doctrine")
+        for f in doc["features"]:
+            self.assertEqual([m for _, sev, m in contract.check(f, regs) if sev == "error"], [])
+
+    def test_no_join_on_other_country_disease_or_time(self):
+        e = _ecdc("Nipah virus disease - India", "2026-12-01", "2026-12-14")
+        for w in (_who("Nipah virus infection - Bangladesh", "2026-12-10"),
+                  _who("Dengue - India", "2026-12-10"),
+                  _who("Nipah virus infection - India", "2026-05-01")):
+            recs = [dict(w), dict(e)]
+            feed.join_outbreaks(recs)
+            self.assertNotIn("ecdc_match", recs[0], w["title"])
+            self.assertNotIn("who_match", recs[1], w["title"])
+
+    def test_bare_hyphen_title_joins(self):
+        w = _who("Nipah virus infection-India", "2026-12-10")
+        self.assertEqual(w["countries"], ["IN"])
+        recs = [w, _ecdc("Nipah virus disease - India", "2026-12-01", "2026-12-14")]
+        feed.join_outbreaks(recs)
+        self.assertEqual(recs[0]["ecdc_match"][0]["countries"], ["IN"])
+
+
 class Lane(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())
