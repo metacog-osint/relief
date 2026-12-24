@@ -137,6 +137,13 @@ def split_title(title: str) -> tuple[str, str | None]:
     m = SEP.search(title)
     if m:
         return title[:m.start()].strip(" ,"), title[m.end():].strip(" ,") or None
+    # A bare hyphen before a capital ("Nipah virus infection-India", "Mpox clade Ia-Germany") splits only when
+    # everything after it reads as countries or regions, so "Crimean-Congo" and "Guinea-Bissau" stay whole.
+    for m in reversed(list(re.finditer(r"(?<=\w)-(?=[A-Z])", title))):
+        tail = title[m.end():].strip(" ,")
+        ccs, regions, rest = countries_in(tail)
+        if (ccs or regions) and not rest:
+            return title[:m.start()].strip(" ,"), tail
     if "," in title:
         head, tail = title.split(",", 1)
         return head.strip(), tail.strip() or None

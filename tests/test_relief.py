@@ -106,6 +106,9 @@ class Places(unittest.TestCase):
         ("Yellow fever - WHO African Region", "Yellow fever", [], ["WHO African Region"]),
         ("Rift Valley fever- Mauritania and Senegal", "Rift Valley fever", ["MR", "SN"], []),
         ("Yellow fever- East, West and Central Africa region", "Yellow fever", [], ["East, West and Central Africa"]),
+        ("Nipah virus infection-India", "Nipah virus infection", ["IN"], []),
+        ("Mpox clade Ia-Germany", "Mpox clade Ia", ["DE"], []),
+        ("Crimean-Congo haemorrhagic fever", "Crimean-Congo haemorrhagic fever", [], []),
     ]
 
     def test_real_titles(self):

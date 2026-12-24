@@ -25,6 +25,7 @@ threshold is met (16 Nov 2026), then "anomaly", a measurement against the place'
 from __future__ import annotations
 
 import hashlib
+import re
 import sys
 from datetime import date, timedelta
 from pathlib import Path
@@ -38,13 +39,15 @@ from . import places  # noqa: E402
 PROGRAM = "relief"
 NAME = "Relief"
 SITE = "https://relief.theintelligence.company"  # planned address; no DNS or Pages project yet
-METHOD = "relief-0.8"  # 0.2: RL-IND-1/2 (16 Nov 2026); 0.3: HAPI and ReliefWeb lanes, RL-IND-3/4 (18 Nov);
+METHOD = "relief-0.9"  # 0.2: RL-IND-1/2 (16 Nov 2026); 0.3: HAPI and ReliefWeb lanes, RL-IND-3/4 (18 Nov);
 #                        0.4: regional and global IFRC appeals placed by their emergency's countries (26 Nov);
 #                        0.5: RL-IND-1 counts emergencies, not appeals; anticipatory allocations tagged; an appeal
 #                        whose GO country is missing or contradicted by its name is placed by its code (9 Dec);
 #                        0.6: WFP food-price lane and RL-IND-5 (23 Dec);
 #                        0.7: INFORM Severity lane and RL-IND-6 (23 Dec);
 #                        0.8: ECDC public health events lane, no indicator (23 Dec)
+#                        0.9: WHO and ECDC items name each other on a shared disease and country; a WHO title's
+#                        bare hyphen before a place splits it ("infection-India") (23 Dec)
 LANGUAGE_KEY = "https://github.com/metacog-osint/tic-doctrine/blob/main/docs/language-key.md"
 CONTRACT_REV = "2.2"  # feed contract revision 2.2; last_change is filled by the kit's history step
 
@@ -357,6 +360,7 @@ def who_summary(r: dict) -> str:
                         f"WHO's {n + 1}{_ordinal(n + 1)} notice naming {_name(cc)} in two years.")
     if ind2(prior):
         bits.append(f"Relief marks this unusual for {', '.join(_name(c) for c in ind2(prior))} (RL-IND-2).")
+    bits += [_ecdc_text(m) for m in r.get("ecdc_match") or []]
     bits.append("WHO publishes a notice after it has verified the event, often weeks after the first report.")
     return " ".join(bits)
 
@@ -497,9 +501,80 @@ def ecdc_summary(r: dict) -> str:
                     + ("." if r.get("first_update_complete") else " (the read does not reach the first)."))
     else:
         bits.append("One update so far.")
+    bits += [_who_text(m) for m in r.get("who_match") or []]
     bits.append("ECDC follows events through epidemic intelligence; an entry often relays a national authority's or "
                 "WHO's report.")
     return " ".join(bits)
+
+
+# WHO and ECDC name the same disease in different words ("Influenza A(H5N1)" and "Avian influenza A(H5N1) human
+# cases"), so each title is read for these keys. Two items share a disease when they share a key. A flu subtype is
+# its own key ("flu-h5n1"); "A(H5)" alone does not match "A(H5N1)".
+DISEASE_KEYS = (
+    ("mers", r"\bmers\b|middle east respiratory"), ("nipah", r"\bnipah\b"), ("ebola", r"\bebola\b"),
+    ("sudan virus", r"\bsudan virus\b"), ("marburg", r"\bmarburg\b"), ("mpox", r"\bmpox\b|\bmonkeypox\b"),
+    ("chikungunya", r"\bchikungunya\b"), ("dengue", r"\bdengue\b"), ("zika", r"\bzika\b"),
+    ("yellow fever", r"\byellow fever\b"), ("cholera", r"\bcholera\b"), ("measles", r"\bmeasles\b"),
+    ("polio", r"\bpolio"), ("diphtheria", r"\bdiphtheria\b"), ("meningococcal", r"\bmeningococc"),
+    ("botulism", r"\bbotulism\b"), ("plague", r"\bplague\b"), ("anthrax", r"\banthrax\b"), ("lassa", r"\blassa\b"),
+    ("rift valley fever", r"\brift valley\b"), ("crimean-congo", r"\bcrimean-congo\b"), ("west nile", r"\bwest nile\b"),
+    ("hantavirus", r"\bhanta"), ("oropouche", r"\boropouche\b"), ("malaria", r"\bmalaria\b"),
+    ("legionnaires", r"\blegionell|\blegionnaires"), ("hepatitis e", r"\bhepatitis e\b"),
+)
+ECDC_JOIN_DAYS = 90
+
+
+def disease_keys(text: str | None) -> set[str]:
+    t = places.norm(text or "")
+    keys = {k for k, pat in DISEASE_KEYS if re.search(pat, t)}
+    keys |= {f"flu-{m}" for m in re.findall(r"\ba\((h\d+n\d+)\)", t)}
+    return keys
+
+
+def _near(day: str | None, first: str | None, last: str | None, days: int = ECDC_JOIN_DAYS) -> bool:
+    """True when `day` falls within `days` of the span first..last (all ISO days)."""
+    if not (day and last):
+        return False
+    d = date.fromisoformat(day[:10])
+    lo = date.fromisoformat((first or last)[:10]) - timedelta(days=days)
+    return lo <= d <= date.fromisoformat(last[:10]) + timedelta(days=days)
+
+
+def join_outbreaks(records: list[dict]) -> None:
+    """Attach `ecdc_match` to each WHO record and `who_match` to each ECDC record: the other lane's items with a
+    shared disease key and a shared country, where the WHO notice's day falls within 90 days of the ECDC event's
+    first to latest update. A join on held fields only (disease words, countries, days); it says the two publishers
+    name the same disease in the same country at about the same time, not that they describe one event."""
+    who = [r for r in records if r["lane"] == "who"]
+    ecdc = [r for r in records if r["lane"] == "ecdc"]
+    keys = {id(r): disease_keys(r.get("disease") or r.get("title")) for r in who + ecdc}
+    for r in who + ecdc:
+        r.pop("ecdc_match", None), r.pop("who_match", None)
+    for w in who:
+        for e in ecdc:
+            shared = sorted(set(w["countries"]) & set(e["countries"]))
+            if not (shared and keys[id(w)] & keys[id(e)]
+                    and _near(w.get("published_day"), e.get("first_update_day"), e.get("latest_update_day"))):
+                continue
+            w.setdefault("ecdc_match", []).append(
+                {"event_id": e["event_id"], "title": e["title"], "countries": shared, "status": e.get("status"),
+                 "updates": e.get("updates"), "first_update_day": e.get("first_update_day"),
+                 "latest_update_day": e.get("latest_update_day"), "url": e["url"]})
+            e.setdefault("who_match", []).append(
+                {"don_id": w.get("don_id"), "title": w["title"], "countries": shared,
+                 "published_day": w.get("published_day"), "url": w["url"]})
+
+
+def _ecdc_text(m: dict) -> str:
+    n = m.get("updates") or 1
+    return (f"ECDC lists an event of the same disease naming {', '.join(_name(c) for c in m['countries'])}: "
+            f"\"{m['title']}\" ({m['event_id']}), {n} update{'s' if n != 1 else ''}, latest "
+            f"{_day_text(m['latest_update_day'])}, status {(m.get('status') or 'not stated').lower()}.")
+
+
+def _who_text(m: dict) -> str:
+    return (f"WHO published a Disease Outbreak News notice of the same disease naming "
+            f"{', '.join(_name(c) for c in m['countries'])} on {_day_text(m['published_day'])}: \"{m['title']}\".")
 
 
 def summary(r: dict, generated: str) -> str:
@@ -729,6 +804,8 @@ def feature(r: dict, generated: str) -> dict:
                  "ecdc_event": {k: r.get(k) for k in ("event_id", "disease", "place", "regions", "place_unread",
                                                       "status", "event_type", "latest_update_day",
                                                       "first_update_day", "first_update_complete", "updates")}}
+        if r.get("who_match"):
+            props["ecdc_event"]["who_notices"] = r["who_match"]
         geom = _geometry(r["countries"])
     elif lane == "reliefweb":
         src["title"] = rw_title(r)
@@ -762,6 +839,8 @@ def feature(r: dict, generated: str) -> dict:
                  "sources": [src],
                  "notice": {k: r.get(k) for k in ("don_id", "disease", "place", "regions", "place_unread",
                                                   "prior_notices_730_days")}}
+        if r.get("ecdc_match"):
+            props["notice"]["ecdc_events"] = r["ecdc_match"]
         geom = _geometry(r["countries"])
     if props["data_as_of"] > generated:   # a source clock ahead of ours; contract 2.1: never after publication
         props["data_as_of"] = generated
@@ -816,6 +895,8 @@ def health(lanes: dict, records: list[dict]) -> dict:
 
 
 def build_feed(records: list[dict], generated: str, health_record: dict | None = None) -> dict:
+    records = [dict(r) for r in records]
+    join_outbreaks(records)
     feats = [feature(r, generated) for r in records]
     feats.sort(key=lambda f: (f["properties"]["data_as_of"], f["properties"]["id"]), reverse=True)
     doc = {
