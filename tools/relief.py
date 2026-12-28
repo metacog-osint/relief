@@ -379,7 +379,8 @@ def build_site(root: Path = ROOT, snapshot: dict | None = None) -> dict[str, str
     if src_dir.exists():
         for p in sorted(src_dir.rglob("*")):
             if p.is_file():
-                files[p.relative_to(src_dir).as_posix()] = p.read_text(encoding="utf-8")
+                files[p.relative_to(src_dir).as_posix()] = (p.read_bytes() if p.suffix == ".png"
+                                                            else p.read_text(encoding="utf-8"))
     for p in sorted((root / "doctrine").glob("*.md")):
         files[f"doctrine/{p.name}"] = p.read_text(encoding="utf-8")
     # The method as a page of the site, beside its Markdown: a browser shows a .md file as raw text.
@@ -395,7 +396,10 @@ def build_site(root: Path = ROOT, snapshot: dict | None = None) -> dict[str, str
     for rel, txt in files.items():
         dest = out_dir / rel
         dest.parent.mkdir(parents=True, exist_ok=True)
-        dest.write_text(txt, encoding="utf-8", newline="\n")
+        if isinstance(txt, bytes):
+            dest.write_bytes(txt)
+        else:
+            dest.write_text(txt, encoding="utf-8", newline="\n")
     files.update(build_feeds(feed_doc, out_dir))
     return files
 

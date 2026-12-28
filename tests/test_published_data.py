@@ -91,6 +91,9 @@ class BuiltSite(unittest.TestCase):
         for p in (ROOT / "site_src").rglob("*"):
             if p.is_file():
                 rel = p.relative_to(ROOT / "site_src").as_posix()
+                if p.suffix == ".png":
+                    self.assertEqual((self.site / rel).read_bytes(), p.read_bytes(), rel)
+                    continue
                 self.assertEqual((self.site / rel).read_text(encoding="utf-8"), p.read_text(encoding="utf-8"), rel)
         self.assertEqual(set(self.files), {p.relative_to(self.site).as_posix() for p in self.site.rglob("*") if p.is_file()})
 
