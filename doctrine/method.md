@@ -1,4 +1,4 @@
-# Method: Relief, relief-0.9
+# Method: Relief, relief-0.10
 
 ## What it measures
 Seven publishers' own records, read each run from their public APIs, HDX and ECDC's listing page (three of them with a key):
@@ -43,7 +43,10 @@ Seven publishers' own records, read each run from their public APIs, HDX and ECD
   funding reported against it, in US dollars, with last year's plan of the same type for that country. FTS's "Not
   specified" rows (money outside any plan) are counted, not published. On the country's own plan (its response plan,
   else a flash appeal, never a regional plan), the intersectoral people in need and targeted from OCHA's
-  Humanitarian Programme Cycle, against last year's plan.
+  Humanitarian Programme Cycle, against last year's plan. Most plans run to 31 December and FTS lists the next
+  year's one at a time, so a plan stays for 90 days after its period ends, or until FTS lists that country's plan of
+  the same kind for the new year. It is marked `plan.carried`, keeps its own year, and is compared with the plan for
+  the year before it.
 - **ReliefWeb disasters** (ReliefWeb API). Every disaster ReliefWeb marks ongoing or alert: type, countries, GLIDE
   number, status, event date and a link, with the number of reports ReliefWeb posted on it in the last 7 days and
   its average per week over the 12 weeks before. The same count for each country as a report's main country is
@@ -120,9 +123,9 @@ meets one of RL-IND-1 to RL-IND-6 below: unusual for that place against its own 
   passed, or started in the last 90 days). The page lists the others too, marked "passed", behind a filter.
 - FTS counts the funding reported to it against a plan. Money given outside the plan, or not reported, is not
   counted, so a low funded share can understate what reached a response (RL-ASM-5).
-- The map shades a country by the funding reported against every plan FTS lists for it this year, summed, over
+- The map shades a country by the funding reported against every current plan FTS lists for it, summed, over
   what those plans require; a regional plan counts in each country it covers. A country with no shading has no
-  UN-coordinated plan this year, which is not the same as no need. Its dots mark the countries WHO's notices named
+  current UN-coordinated plan, which is not the same as no need. Its dots mark the countries WHO's notices named
   in the last 12 months; a notice that names no single country is not on the map.
 - A count of ReliefWeb reports measures reporting attention by ReliefWeb's content partners, not need or severity
   (RL-ASM-6). Reports with no single main country (ReliefWeb's "World") are counted apart.
@@ -206,6 +209,8 @@ map; UNHCR refugee figures and the INFORM Risk index (both open licences, in HAP
 forbid redistribution).
 
 ## Change log
+- relief-0.10 (28 Dec 2026): a UN-coordinated plan stays for 90 days after its period ends, or until FTS lists the
+  country's plan of the same kind for the new year (`plan.carried`). Before, every plan would have left on 1 January.
 - relief-0.9 (23 Dec 2026): WHO notices and ECDC events name each other on a shared disease and country (see WHO
   and ECDC side by side); a WHO title whose place follows a bare hyphen ("Nipah virus infection-India") is now read,
   where before it had no country, so RL-IND-2 can now judge those notices.

@@ -174,7 +174,7 @@ class MapOnThePage(unittest.TestCase):
         self.assertIn("share < 0.25 ? 4 : share < 0.5 ? 3 : share < 0.75 ? 2 : 1", self.js)
         steps = re.findall(r'<li><span class="mp-sw mp-f(\d)"></span>([^<]+)</li>', self.index)
         self.assertEqual(steps, [("4", "under 25% funded"), ("3", "25% to 49%"), ("2", "50% to 74%"), ("1", "75% or more"),
-                                 ("0", "no UN plan this year")])
+                                 ("0", "no current UN plan")])
         for mode in re.findall(r"#map-card \{([^}]*)\}", self.css):
             for name in ("--mp-none", "--mp-1", "--mp-2", "--mp-3", "--mp-4", "--mp-dot"):
                 self.assertRegex(mode, name + r": #[0-9a-f]{6};")

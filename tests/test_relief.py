@@ -259,6 +259,58 @@ class HapiNeeds(unittest.TestCase):
         self.assertTrue(recs)
         self.assertTrue(all(r["appeal_code"] != hapi.NOT_SPECIFIED for r in recs))
 
+    # Plans across a new year: they end on 31 December and the next year's are listed one at a time.
+    META = [{"resource_hdx_id": "r", "dataset_hdx_stub": "s"}]
+
+    def plans(self, rows, day, needs=()):
+        fund = [{"resource_hdx_id": "r", "appeal_code": code, "appeal_name": code, "appeal_type": kind,
+                 "requirements_usd": 100.0, "funding_usd": 25.0, "location_code": iso3,
+                 "reference_period_start": f"{start}T00:00:00", "reference_period_end": f"{end}T23:59:59"}
+                for code, kind, iso3, start, end in rows]
+        recs, extra = hapi.build(fund, list(needs), self.META, {"s": "cc-by"}, date.fromisoformat(day))
+        return {r["appeal_code"]: r for r in recs}, extra
+
+    OWN, REGIONAL = "Humanitarian needs and response plan", "Regional response plan"
+    OLD = [("HKEN25", OWN, "KEN", "2025-01-01", "2025-12-31"), ("HKEN26", OWN, "KEN", "2026-01-01", "2026-12-31"),
+           ("HMOZ26", OWN, "MOZ", "2026-01-01", "2026-12-31"), ("FMOZ26", "Flash appeal", "MOZ", "2026-01-01", "2026-05-31"),
+           ("RKEN26", REGIONAL, "KEN", "2026-01-01", "2026-12-31")]
+
+    def test_plans_stay_when_the_new_year_has_none(self):
+        before, _ = self.plans(self.OLD, "2026-12-31")
+        self.assertEqual(set(before), {"HKEN26", "HMOZ26", "FMOZ26", "RKEN26"})
+        self.assertFalse(any("carried" in r for r in before.values()))
+        for day in ("2027-01-01", "2027-01-11", "2027-03-31"):
+            recs, extra = self.plans(self.OLD, day)
+            self.assertEqual(set(recs), {"HKEN26", "HMOZ26", "RKEN26"}, day)   # the appeal that ended in May has gone
+            self.assertTrue(all(r["carried"] and r["year"] == 2026 for r in recs.values()))
+            self.assertEqual(recs["HKEN26"]["prior_year_plan"]["appeal_code"], "HKEN25")
+            self.assertEqual((extra["published"], extra["carried"]), (3, 3))
+        self.assertEqual(self.plans(self.OLD, "2027-04-01")[0], {})
+
+    def test_a_new_plan_replaces_only_its_own_kind(self):
+        new = self.OLD + [("HKEN27", "Humanitarian response plan", "KEN", "2027-01-01", "2027-12-31")]
+        recs, extra = self.plans(new, "2027-01-04")
+        self.assertEqual(set(recs), {"HKEN27", "HMOZ26", "RKEN26"})
+        self.assertNotIn("carried", recs["HKEN27"])
+        self.assertEqual(extra["carried"], 2)
+
+    def test_a_kept_plan_keeps_its_needs_and_its_own_year(self):
+        needs = [{"sector_code": "Intersectoral", "admin_level": 0, "category": "total", "population_status": "INN",
+                  "location_code": "KEN", "reference_period_start": f"{y}-01-01", "population": n, "resource_hdx_id": "r"}
+                 for y, n in ((2025, 100), (2026, 130))]
+        now = self.plans(self.OLD, "2026-12-31", needs)[0]["HKEN26"]
+        kept = self.plans(self.OLD, "2027-01-02", needs)[0]["HKEN26"]
+        self.assertEqual(kept["needs"], now["needs"])
+        self.assertEqual(feed.rule("hapi", kept, "2027-01-02T00:00:00Z"), feed.rule("hapi", now, "2026-12-31T00:00:00Z"))
+        text = feed.hapi_summary(kept)
+        self.assertIn("This is the 2026 plan", text)
+        self.assertNotIn("last year", text.lower())
+
+    def test_the_request_reaches_the_year_before_a_kept_plan(self):
+        self.assertEqual([hapi.read_from(date.fromisoformat(d)) for d in
+                          ("2026-12-31", "2027-01-01", "2027-03-31", "2027-04-01")],
+                         ["2025-01-01", "2025-01-01", "2025-01-01", "2026-01-01"])
+
 
 class Thresholds(unittest.TestCase):
     GEN = "2026-11-16T12:00:00Z"   # window starts 2026-08-18

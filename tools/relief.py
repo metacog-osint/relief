@@ -166,7 +166,7 @@ def _lane_hapi(raw_dir, now, getter, keys, previous=None):
         raise RuntimeError(f"{hapi.KEY_ENV} is not set")
     headers = {hapi.HEADER: key}
     today = _today(now)
-    start = f"{today.year - 1}-01-01"
+    start = hapi.read_from(today)
     funding, r1 = _hapi_pages(hapi.FUNDING_URL, raw_dir, getter, headers, start=start)
     needs, r2 = _hapi_pages(hapi.NEEDS_URL, raw_dir, getter, headers, start=start)
     resources, r3 = _hapi_pages(hapi.RESOURCE_URL, raw_dir, getter, headers)
@@ -192,7 +192,7 @@ def _lane_hapi(raw_dir, now, getter, keys, previous=None):
     records, extra = hapi.build(funding, needs, resources, licences, today)
     extra["licences"] = checked
     if not records:
-        raise ValueError("HAPI gave no current-year plan with an open licence")
+        raise ValueError("HAPI gave no current plan with an open licence")
     return {"records": records, "extra": extra}, recs
 
 

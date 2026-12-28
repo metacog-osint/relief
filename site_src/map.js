@@ -37,9 +37,9 @@
     if (p) {
       var s = share(p);
       out.push([s === null ? "–" : Math.round(s * 100) + "% funded",
-        "of " + data.usd(p.req) + " required by " + (p.n === 1 ? "its UN-coordinated plan" : p.n + " UN-coordinated plans") + " this year"]);
+        "of " + data.usd(p.req) + " required by " + (p.n === 1 ? "its UN-coordinated plan" : p.n + " UN-coordinated plans") + (data.mixed ? "" : " this year")]);
     } else {
-      out.push(["No UN-coordinated plan", "this year"]);
+      out.push(data.mixed ? ["No UN-coordinated plan", "current or listed for this year"] : ["No UN-coordinated plan", "this year"]);
     }
     if (w) {
       out.push([w.n + (w.n === 1 ? " WHO notice" : " WHO notices"), "in the last 12 months; latest " + data.day(w.day) + ", " + w.disease]);
