@@ -16,11 +16,15 @@ redistribution) and conflict events (ACLED's own terms).
 Published: one record per plan per country for the current year (FTS's "Not specified" rows, money outside any
 plan, are left out), with last year's plan of the same type for that country, and, on the country's own plan, the
 intersectoral people in need and targeted against last year's.
+
+Most plans run to 31 December and the next year's reach FTS one at a time, so a plan stays for KEEP_DAYS after its
+period ends, or until FTS lists the country's plan of the same kind for the new year. Such a record is marked
+`carried` and keeps its own year.
 """
 from __future__ import annotations
 
 import json
-from datetime import date
+from datetime import date, timedelta
 
 from . import iso
 
@@ -44,6 +48,7 @@ LICENCE_URL = {"cc-by-igo": "https://creativecommons.org/licenses/by/3.0/igo/",
 RECORDED_LICENCES = {"global-requirements-and-funding-data": "cc-by-igo", "global-hpc-hno": "cc-by-igo"}
 COUNTRY_PLAN_ORDER = ["Humanitarian needs and response plan", "Humanitarian response plan", "Flash appeal", "Other"]
 NOT_SPECIFIED = "Not specified"
+KEEP_DAYS = 90   # an ended plan stays this long, unless the new year's plan of its kind is listed first
 
 
 def parse(body: bytes) -> list[dict]:
@@ -59,6 +64,17 @@ def _day(s: str | None) -> str | None:
 
 def _year(s: str | None) -> int | None:
     return int(s[:4]) if s and s[:4].isdigit() else None
+
+
+def read_from(today: date) -> str:
+    """The first day of plans to ask HAPI for: the year before the oldest plan that can be shown today."""
+    return f"{(today - timedelta(days=KEEP_DAYS)).year - 1}-01-01"
+
+
+def _kind(p: dict) -> tuple[str, str]:
+    """(country, kind of plan). OCHA's two names for a country's own response plan are one kind."""
+    t = p.get("appeal_type") or "Other"
+    return p["_cc"], COUNTRY_PLAN_ORDER[0] if t in COUNTRY_PLAN_ORDER[:2] else t
 
 
 def _share(funded, required):
@@ -129,7 +145,7 @@ def build(funding: list[dict], needs: list[dict], resources: list[dict], licence
         by_year.setdefault(yr, []).append({**f, "_cc": cc, "_meta": m})
     nd = needs_by_country(needs)
 
-    def prior_plan(cc, atype):
+    def prior_plan(cc, atype, year):
         cands = [p for p in by_year.get(year - 1, []) if p["_cc"] == cc and p.get("appeal_type") == atype]
         if not cands:
             return None
@@ -138,7 +154,12 @@ def build(funding: list[dict], needs: list[dict], resources: list[dict], licence
                 "funding_usd": round(p.get("funding_usd") or 0), "funded_share": _share(p.get("funding_usd") or 0,
                                                                                         p["requirements_usd"])}
 
-    cur = by_year.get(year, [])
+    cur = list(by_year.get(year, []))
+    listed = {_kind(p) for p in cur}
+    kept_from = (today - timedelta(days=KEEP_DAYS)).isoformat()
+    carried = [p for p in by_year.get(year - 1, [])
+               if (_day(p.get("reference_period_end")) or "") >= kept_from and _kind(p) not in listed]
+    cur += carried
     # The plan that carries the country's needs: its own response plan first, then a flash appeal, never a
     # regional plan (those are a country's share of a neighbour's crisis).
     carrier: dict[str, str] = {}
@@ -148,7 +169,7 @@ def build(funding: list[dict], needs: list[dict], resources: list[dict], licence
                 carrier[p["_cc"]] = p["appeal_code"]
     out = []
     for p in cur:
-        cc = p["_cc"]
+        cc, plan_year = p["_cc"], _year(p.get("reference_period_start"))
         rec = {
             "key": f"hapi:{p['appeal_code']}:{cc}",
             "lane": "hapi",
@@ -156,24 +177,26 @@ def build(funding: list[dict], needs: list[dict], resources: list[dict], licence
             "appeal_name": (p.get("appeal_name") or "").strip(),
             "appeal_type": p.get("appeal_type") or "Other",
             "country": cc,
-            "year": year,
+            "year": plan_year,
             "period_start": _day(p.get("reference_period_start")),
             "period_end": _day(p.get("reference_period_end")),
             "requirements_usd": round(p["requirements_usd"]),
             "funding_usd": round(p.get("funding_usd") or 0),
             "funded_share": _share(p.get("funding_usd") or 0, p["requirements_usd"]),
-            "prior_year_plan": prior_plan(cc, p.get("appeal_type")),
+            "prior_year_plan": prior_plan(cc, p.get("appeal_type"), plan_year),
             "needs": None,
             "funding_source": p["_meta"],
             "url": p["_meta"]["url"],
         }
-        if carrier.get(cc) == p["appeal_code"] and (cc, year) in nd:
-            now_n, before = nd[(cc, year)], nd.get((cc, year - 1)) or {}
+        if plan_year < year:
+            rec["carried"] = True
+        if carrier.get(cc) == p["appeal_code"] and (cc, plan_year) in nd:
+            now_n, before = nd[(cc, plan_year)], nd.get((cc, plan_year - 1)) or {}
             nm = meta(now_n["resource_hdx_id"])
             if nm["licence"]:
                 pin, prev = now_n["people_in_need"], before.get("people_in_need")
                 rec["needs"] = {
-                    "year": year, "people_in_need": pin, "people_targeted": now_n["people_targeted"],
+                    "year": plan_year, "people_in_need": pin, "people_targeted": now_n["people_targeted"],
                     "people_in_need_prior_year": prev, "people_targeted_prior_year": before.get("people_targeted"),
                     "people_in_need_change": round(pin / prev - 1, 3) if pin is not None and prev else None,
                     "source": nm}
@@ -181,7 +204,7 @@ def build(funding: list[dict], needs: list[dict], resources: list[dict], licence
                 held["licence"] += 1
         out.append(rec)
     out.sort(key=lambda r: (-r["requirements_usd"], r["key"]))
-    extra = {"year": year, "published": len(out), "plans": len({r["appeal_code"] for r in out}),
+    extra = {"year": year, "published": len(out), "carried": len(carried), "plans": len({r["appeal_code"] for r in out}),
              "countries": len({r["country"] for r in out}), "with_needs": sum(1 for r in out if r["needs"]),
              "requirements_usd": sum(r["requirements_usd"] for r in out),
              "funding_usd": sum(r["funding_usd"] for r in out), "left_out": held,

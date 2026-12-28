@@ -39,7 +39,7 @@ from . import places  # noqa: E402
 PROGRAM = "relief"
 NAME = "Relief"
 SITE = "https://relief.theintelligence.company"  # planned address; no DNS or Pages project yet
-METHOD = "relief-0.9"  # 0.2: RL-IND-1/2 (16 Nov 2026); 0.3: HAPI and ReliefWeb lanes, RL-IND-3/4 (18 Nov);
+METHOD = "relief-0.10"  # 0.2: RL-IND-1/2 (16 Nov 2026); 0.3: HAPI and ReliefWeb lanes, RL-IND-3/4 (18 Nov);
 #                        0.4: regional and global IFRC appeals placed by their emergency's countries (26 Nov);
 #                        0.5: RL-IND-1 counts emergencies, not appeals; anticipatory allocations tagged; an appeal
 #                        whose GO country is missing or contradicted by its name is placed by its code (9 Dec);
@@ -384,7 +384,8 @@ def hapi_summary(r: dict) -> str:
             + (f" ({r['funded_share']:.0%})." if r.get("funded_share") is not None else ".")]
     pp = r.get("prior_year_plan")
     if pp:
-        bits.append(f"Last year's plan of this type ({pp['appeal_code']}): {_usd(pp['requirements_usd'])} required, "
+        bits.append(("The plan of this type for the year before" if r.get("carried") else "Last year's plan of this type")
+                    + f" ({pp['appeal_code']}): {_usd(pp['requirements_usd'])} required, "
                     + (f"{pp['funded_share']:.0%} funded." if pp.get("funded_share") is not None else "funding unstated."))
     n = r.get("needs")
     if n and n.get("people_in_need") is not None:
@@ -397,8 +398,11 @@ def hapi_summary(r: dict) -> str:
             s += f", against {n['people_in_need_prior_year']:,} in need in {n['year'] - 1} ({ch:+.0%})"
         bits.append(s + ".")
         if ind3(n):
-            bits.append(f"Unusual for {_name(r['country'])} (RL-IND-3): people in need are at least 25% above last "
-                        f"year's plan.")
+            bits.append(f"Unusual for {_name(r['country'])} (RL-IND-3): people in need are at least 25% above "
+                        + ("the plan for the year before." if r.get("carried") else "last year's plan."))
+    if r.get("carried"):
+        bits.append(f"This is the {r['year']} plan: FTS lists no plan of this kind for {_name(r['country'])} for "
+                    f"{r['year'] + 1} yet.")
     bits.append("FTS counts the funding reported to it against the plan.")
     return " ".join(bits)
 
@@ -749,7 +753,7 @@ def feature(r: dict, generated: str) -> dict:
                  "sources": sources,
                  "plan": {k: r.get(k) for k in ("appeal_code", "appeal_name", "appeal_type", "year", "period_start",
                                                 "period_end", "requirements_usd", "funding_usd", "funded_share",
-                                                "prior_year_plan")},
+                                                "prior_year_plan")} | ({"carried": True} if r.get("carried") else {}),
                  "needs": {k: v for k, v in n.items() if k != "source"} if n else None}
         if not _utc(fs.get("updated")):
             props["data_as_of_precision"] = "day"

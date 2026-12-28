@@ -110,7 +110,7 @@
       ["IFRC appeals started in the last 90 days", num(recent)],
       ["Funded, of " + chfShort(req) + " asked in current Emergency Appeals", pct(req ? fund / req : null)],
       ["WHO notices, last 12 months", num(notices.length)],
-      ["Funded, of " + usd(pr) + " required by UN-coordinated plans this year", pct(pr ? pf / pr : null)],
+      ["Funded, of " + usd(pr) + " required by " + (mixedYears() ? "each country's latest UN-coordinated plans" : "UN-coordinated plans this year"), pct(pr ? pf / pr : null)],
       ["Disasters ReliefWeb tracks now", num(disasters.length)]
     ].map(function (t) {
       return '<div class="tile"><span class="k">' + esc(t[0]) + '</span><span class="v">' + esc(t[1]) + "</span>" +
@@ -135,7 +135,7 @@
     function part(sec, n, text) { parts.push('<a href="#' + sec + '"><b>' + esc(num(n)) + "</b> " + esc(text) + "</a>"); }
     if (n1) { part("sec-unusual", n1, (n1 === 1 ? "country has" : "countries have") + " more new IFRC emergencies than usual"); }
     if (n2) { part("sec-outbreaks", n2, "WHO " + (n2 === 1 ? "notice" : "notices") + " from the last 12 months " + (n2 === 1 ? "names" : "name") + " a country for the first time in two years"); }
-    if (n3) { part("sec-plans", n3, "UN " + (n3 === 1 ? "plan has" : "plans have") + " at least 25% more people in need than last year"); }
+    if (n3) { part("sec-plans", n3, "UN " + (n3 === 1 ? "plan has" : "plans have") + " at least 25% more people in need than " + (mixedYears() ? "the plan for the year before" : "last year")); }
     if (d4 || c4) {
       parts.push('<a href="#sec-disasters">ReliefWeb\'s reporting is far above its own average on ' +
         [d4 ? "<b>" + esc(num(d4)) + "</b> " + (d4 === 1 ? "disaster" : "disasters") : "", c4 ? "<b>" + esc(num(c4)) + "</b> " + (c4 === 1 ? "country" : "countries") : ""]
@@ -221,6 +221,9 @@
     }).join("") + "</tbody>";
   }
 
+  // In January a plan for the year before stays until its successor is listed (relief/hapi.py), so a sum can hold both.
+  function mixedYears() { return plans.some(function (p) { return p.carried; }); }
+
   function planTable() {
     var head = "<thead><tr><th scope='col'>Country</th><th scope='col'>Plan</th><th scope='col'>Required</th><th scope='col'>Funded</th><th scope='col'>Last year's plan funded</th><th scope='col'>People in need</th><th scope='col'>Change on last year's plan</th>" + CHECK_TH + "</tr></thead>";
     document.getElementById("plans").innerHTML = plans.length ? head + "<tbody>" + plans.map(function (p) {
@@ -229,7 +232,7 @@
       // RL-IND-3 (18 Nov 2026), as in relief/feed.py: at least 25% more people in need than last year's plan.
       var hit = n && n.people_in_need !== null && n.people_in_need_prior_year && n.people_in_need >= n.people_in_need_prior_year * 1.25;
       return '<tr id="' + esc(p.id) + '"><td>' + esc(cname(p.country)) + "</td><td>" + esc(p.appeal_name || p.appeal_code) +
-        ' <span class="muted small">' + esc(p.appeal_type) + "</span></td><td>" + esc(usd(p.requirements_usd)) + "</td><td>" + esc(pct(p.funded_share)) +
+        ' <span class="muted small">' + esc(p.appeal_type) + (p.carried ? ", " + esc(p.year) + " plan" : "") + "</span></td><td>" + esc(usd(p.requirements_usd)) + "</td><td>" + esc(pct(p.funded_share)) +
         "</td><td>" + esc(pp ? pct(pp.funded_share) : "–") + "</td><td>" + esc(n && n.people_in_need !== null ? num(n.people_in_need) : "–") + "</td><td>" +
         (ch === null ? '<span class="muted">–</span>' : (hit ? '<span class="badge badge-warn">unusual, ' : "<span>") + esc(change(ch)) + "</span>") + "</td><td>" + checked("hapi") + "</td></tr>";
     }).join("") + "</tbody>" : "<tbody><tr><td class='muted'>No plan read yet.</td></tr></tbody>";
@@ -240,7 +243,7 @@
     plans.forEach(function (p) { if (!ifrcCountries[p.country]) { gap[p.country] = true; } });
     var g = Object.keys(gap).map(cname).sort();
     document.getElementById("plan-gap").textContent = g.length ?
-      "Countries with a UN-coordinated plan this year and no current IFRC appeal (" + g.length + "): " + g.join(", ") + "." : "";
+      "Countries with a UN-coordinated plan" + (mixedYears() ? "" : " this year") + " and no current IFRC appeal (" + g.length + "): " + g.join(", ") + "." : "";
   }
 
   function rwTables() {
@@ -334,7 +337,7 @@
         if (String(n.published_day) > c.day) { c.day = String(n.published_day); c.disease = n.disease; }
       });
     });
-    return { names: NAMES, plans: p, notices: w, usd: usd, day: day };
+    return { names: NAMES, plans: p, notices: w, usd: usd, day: day, mixed: mixedYears() };
   }
   function drawMap() {
     if (!WORLD || !window.ReliefMap) { return; }
