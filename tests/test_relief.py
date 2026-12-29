@@ -294,6 +294,29 @@ class HapiNeeds(unittest.TestCase):
         self.assertNotIn("carried", recs["HKEN27"])
         self.assertEqual(extra["carried"], 2)
 
+    def test_a_response_plan_follows_a_flash_appeal_and_not_the_reverse(self):
+        rows = [("FPSE26", "Flash appeal", "PSE", "2026-01-01", "2026-12-31"), ("HHTI26", self.OWN, "HTI", "2026-01-01", "2026-12-31"),
+                ("HPSE27", self.OWN, "PSE", "2027-01-01", "2027-12-31"), ("FHTI27", "Flash appeal", "HTI", "2027-01-01", "2027-06-30")]
+        self.assertEqual(set(self.plans(rows, "2027-01-11")[0]), {"HPSE27", "HHTI26", "FHTI27"})
+
+    def test_a_regional_plan_follows_only_its_namesake(self):
+        def row(code, name):
+            return {"_cc": "UG", "appeal_code": code, "appeal_name": name, "appeal_type": self.REGIONAL}
+        uganda, sudan = row("RUGA26", "Uganda Regional Refugee Response Plan 2026"), "Sudan Emergency: Regional Refugee Response Plan "
+        self.assertFalse(hapi.follows(row("RREG27", sudan + "2027"), uganda))
+        self.assertTrue(hapi.follows(row("RREG27a", "Uganda Regional Refugee Response Plan 2027"), uganda))
+        self.assertTrue(hapi.follows(row("RREG27d", sudan + "2027"), row("RRSDN26", sudan + "2026")))
+        self.assertFalse(hapi.follows(row("RREG27", "Venezuela plan 2027"), row("RREG26d", sudan + "2026")))
+        self.assertTrue(hapi.follows(row("RUGA27", "Uganda plan"), uganda))
+
+    def test_a_listed_successor_without_an_amount_is_said(self):
+        fund = [{"resource_hdx_id": "r", "appeal_code": c, "appeal_name": c, "appeal_type": self.OWN, "location_code": "AFG",
+                 "requirements_usd": usd, "funding_usd": 0, "reference_period_start": f"{y}-01-01", "reference_period_end": f"{y}-12-31"}
+                for c, usd, y in (("HAFG26", 100.0, 2026), ("HAFG27", None, 2027))]
+        [rec], _ = hapi.build(fund, [], self.META, {"s": "cc-by"}, date(2027, 1, 4))
+        self.assertEqual((rec["appeal_code"], rec["successor_listed"]), ("HAFG26", True))
+        self.assertIn("FTS lists its 2027 successor without a required amount", feed.hapi_summary(rec))
+
     def test_a_kept_plan_keeps_its_needs_and_its_own_year(self):
         needs = [{"sector_code": "Intersectoral", "admin_level": 0, "category": "total", "population_status": "INN",
                   "location_code": "KEN", "reference_period_start": f"{y}-01-01", "population": n, "resource_hdx_id": "r"}

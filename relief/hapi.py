@@ -18,12 +18,13 @@ plan, are left out), with last year's plan of the same type for that country, an
 intersectoral people in need and targeted against last year's.
 
 Most plans run to 31 December and the next year's reach FTS one at a time, so a plan stays for KEEP_DAYS after its
-period ends, or until FTS lists the country's plan of the same kind for the new year. Such a record is marked
-`carried` and keeps its own year.
+period ends, or until FTS lists the plan that follows it for the new year with a required amount (`follows`). Such a
+record is marked `carried` and keeps its own year.
 """
 from __future__ import annotations
 
 import json
+import re
 from datetime import date, timedelta
 
 from . import iso
@@ -77,6 +78,24 @@ def _kind(p: dict) -> tuple[str, str]:
     return p["_cc"], COUNTRY_PLAN_ORDER[0] if t in COUNTRY_PLAN_ORDER[:2] else t
 
 
+def _theme(p: dict) -> str:
+    """A plan's name without its years: FTS keeps the name from year to year even when the code changes."""
+    return " ".join(re.sub(r"\b(?:20\d\d|\d\d-\d\d)\b", " ", p.get("appeal_name") or "").split()).casefold()
+
+
+def follows(new: dict, old: dict) -> bool:
+    """Whether a new year's plan takes the place of one from the year before. A country's response plan follows any
+    plan of its own (a flash appeal too). A flash, regional or other plan follows only its namesake, or the plan with
+    the same code, because one country can have plans for several crises. RREG codes are shared between crises."""
+    if new["_cc"] != old["_cc"]:
+        return False
+    if _kind(new)[1] == COUNTRY_PLAN_ORDER[0]:
+        return "regional" not in (old.get("appeal_type") or "").lower()
+    stem = [re.sub(r"\d{2}[a-z]?$", "", p["appeal_code"]) for p in (new, old)]
+    return _kind(new) == _kind(old) and (bool(_theme(new)) and _theme(new) == _theme(old)
+                                         or stem[0] == stem[1] != "RREG")
+
+
 def _share(funded, required):
     return round(funded / required, 3) if required and funded is not None else None
 
@@ -125,6 +144,7 @@ def build(funding: list[dict], needs: list[dict], resources: list[dict], licence
     year = today.year
     held = {"licence": 0, "no_country": 0, "not_specified": 0, "no_requirement": 0}
     by_year: dict[int, list[dict]] = {}
+    unpriced: list[dict] = []      # listed for this year, with no required amount yet
     for f in funding:
         code = f.get("appeal_code")
         if not code or code == NOT_SPECIFIED:
@@ -136,6 +156,8 @@ def build(funding: list[dict], needs: list[dict], resources: list[dict], licence
             continue
         if not f.get("requirements_usd"):
             held["no_requirement"] += 1
+            if _year(f.get("reference_period_start")) == year:
+                unpriced.append({**f, "_cc": cc})
             continue
         m = meta(f.get("resource_hdx_id"))
         if not m["licence"]:
@@ -155,10 +177,10 @@ def build(funding: list[dict], needs: list[dict], resources: list[dict], licence
                                                                                         p["requirements_usd"])}
 
     cur = list(by_year.get(year, []))
-    listed = {_kind(p) for p in cur}
     kept_from = (today - timedelta(days=KEEP_DAYS)).isoformat()
     carried = [p for p in by_year.get(year - 1, [])
-               if (_day(p.get("reference_period_end")) or "") >= kept_from and _kind(p) not in listed]
+               if (_day(p.get("reference_period_end")) or "") >= kept_from
+               and not any(follows(new, p) for new in by_year.get(year, []))]
     cur += carried
     # The plan that carries the country's needs: its own response plan first, then a flash appeal, never a
     # regional plan (those are a country's share of a neighbour's crisis).
@@ -190,6 +212,8 @@ def build(funding: list[dict], needs: list[dict], resources: list[dict], licence
         }
         if plan_year < year:
             rec["carried"] = True
+            if any(follows(new, p) for new in unpriced):
+                rec["successor_listed"] = True
         if carrier.get(cc) == p["appeal_code"] and (cc, plan_year) in nd:
             now_n, before = nd[(cc, plan_year)], nd.get((cc, plan_year - 1)) or {}
             nm = meta(now_n["resource_hdx_id"])
