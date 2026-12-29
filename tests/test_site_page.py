@@ -77,7 +77,8 @@ class MethodPage(unittest.TestCase):
         self.assertEqual(self.o.errors, [])
         self.assertEqual(self.o.stack, [])
         scripts = [a for t, a in self.o.tags if t == "script"]
-        self.assertEqual([a.get("src") for a in scripts], ["../tic-nav.js"])
+        self.assertEqual([a.get("src") for a in scripts],
+                         ["../tic-nav.js", "https://static.cloudflareinsights.com/beacon.min.js"])
         self.assertEqual(scripts[0].get("data-current"), "relief")
         sheets = [a.get("href") for t, a in self.o.tags if t == "link" and a.get("rel") == "stylesheet"]
         self.assertEqual(sheets, ["../style.css", "../tic-nav.css", "../tic-shell.css"])
@@ -88,7 +89,7 @@ class MethodPage(unittest.TestCase):
         self.assertIn("method.md", hrefs, "the Markdown stays one link away")
 
     def test_no_inline_style_or_script(self):
-        # The site's Content-Security-Policy is style-src 'self' and script-src 'self'.
+        # The site's Content-Security-Policy is style-src 'self', and script-src 'self' plus the page view counter.
         self.assertFalse([a for t, a in self.o.tags if "style" in a or any(k.startswith("on") for k in a)])
         self.assertNotIn("style", [t for t, _ in self.o.tags])
         self.assertEqual([t for t in self.o.by_tag.get("script", []) if t.strip()], [])

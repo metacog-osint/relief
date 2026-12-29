@@ -161,6 +161,7 @@ PAGE = """<!doctype html>
     <a href="https://github.com/metacog-osint/relief">Source code</a>
     <a href="https://theintelligence.company/glossary/">Plain-language glossary</a></nav>
 </footer>
+<script type="module" src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{{"token": "b57ed2949a6842e5a45837b0b6f8aef2"}}'></script>
 </body>
 </html>
 """
