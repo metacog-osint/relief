@@ -1,4 +1,4 @@
-# Method: Relief, relief-0.10
+# Method: Relief, relief-0.11
 
 ## What it measures
 Seven publishers' own records, read each run from their public APIs, HDX and ECDC's listing page (three of them with a key):
@@ -44,9 +44,12 @@ Seven publishers' own records, read each run from their public APIs, HDX and ECD
   specified" rows (money outside any plan) are counted, not published. On the country's own plan (its response plan,
   else a flash appeal, never a regional plan), the intersectoral people in need and targeted from OCHA's
   Humanitarian Programme Cycle, against last year's plan. Most plans run to 31 December and FTS lists the next
-  year's one at a time, so a plan stays for 90 days after its period ends, or until FTS lists that country's plan of
-  the same kind for the new year. It is marked `plan.carried`, keeps its own year, and is compared with the plan for
-  the year before it.
+  year's one at a time, so a plan stays for 90 days after its period ends, or until FTS lists the plan that
+  follows it with a required amount. A country's new response plan follows any plan of its own from the year before,
+  a flash appeal included. A flash, regional or other plan follows only one with the same name (the year aside) or
+  the same code, because one country can have plans for several crises. A plan that stays is marked `plan.carried`,
+  keeps its own year, and is compared with the plan for the year before it. `plan.successor_listed` says that FTS
+  lists the plan that follows without an amount.
 - **ReliefWeb disasters** (ReliefWeb API). Every disaster ReliefWeb marks ongoing or alert: type, countries, GLIDE
   number, status, event date and a link, with the number of reports ReliefWeb posted on it in the last 7 days and
   its average per week over the 12 weeks before. The same count for each country as a report's main country is
@@ -209,6 +212,9 @@ map; UNHCR refugee figures and the INFORM Risk index (both open licences, in HAP
 forbid redistribution).
 
 ## Change log
+- relief-0.11 (29 Dec 2026): a plan from the year before gives way only to the plan that follows it: a country's new
+  response plan replaces its flash appeal too, and a regional or flash plan is matched by name or code
+  (`plan.successor_listed` marks one whose follower has no amount yet).
 - relief-0.10 (28 Dec 2026): a UN-coordinated plan stays for 90 days after its period ends, or until FTS lists the
   country's plan of the same kind for the new year (`plan.carried`). Before, every plan would have left on 1 January.
 - relief-0.9 (23 Dec 2026): WHO notices and ECDC events name each other on a shared disease and country (see WHO
