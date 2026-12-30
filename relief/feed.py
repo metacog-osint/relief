@@ -11,8 +11,8 @@ threshold is met (16 Nov 2026), then "anomaly", a measurement against the place'
 - RL-IND-3: a country's UN-coordinated plan whose intersectoral people in need is at least 25% above last year's
   plan for that country (`needs`, from OCHA HPC via HDX HAPI). Since 18 Nov 2026.
 - RL-IND-4: a ReliefWeb disaster, or a country as ReliefWeb's main country of a report, with at least 10 reports in
-  the last 7 days and a Poisson tail probability below 0.01 at its own weekly mean over the 12 weeks before
-  (`reports`). Since 18 Nov 2026.
+  the last 7 days and a tail probability below 0.01 at its own weekly mean over the 12 weeks before (`reports`).
+  Since 18 Nov 2026; since relief-0.14 the tail allows for reports arriving in bursts (`reliefweb.burst_tail`).
 - RL-IND-5: a country whose retail food prices (WFP market monitoring, via HDX HAPI) rose by a median of at least
   10% in its latest month: level "high" from 10% to 25%, "severe" over 25% (HDX Signals' rule for WFP market
   prices). Since 23 Dec 2026 (relief-0.6).
@@ -39,7 +39,7 @@ from . import places  # noqa: E402
 PROGRAM = "relief"
 NAME = "Relief"
 SITE = "https://relief.theintelligence.company"
-METHOD = "relief-0.13"  # 0.2: RL-IND-1/2 (16 Nov 2026); 0.3: HAPI and ReliefWeb lanes, RL-IND-3/4 (18 Nov);
+METHOD = "relief-0.14"  # 0.2: RL-IND-1/2 (16 Nov 2026); 0.3: HAPI and ReliefWeb lanes, RL-IND-3/4 (18 Nov);
 #                        0.4: regional and global IFRC appeals placed by their emergency's countries (26 Nov);
 #                        0.5: RL-IND-1 counts emergencies, not appeals; anticipatory allocations tagged; an appeal
 #                        whose GO country is missing or contradicted by its name is placed by its code (9 Dec);
@@ -439,7 +439,8 @@ def rw_summary(r: dict) -> str:
                 f"ReliefWeb posted {count.replace(' in the last 7 days', ' on it in the last 7 days', 1)}."]
     if ind4(rp):
         bits.append(f"Unusual (RL-IND-4): at that average, the chance of {rp['reports_last_7_days']} or more in a "
-                    f"week is {_pct(rp['tail_probability'])}, below the 1% threshold.")
+                    f"week is {_pct(rp['tail_probability'])}, below the 1% threshold. The chance allows for reports "
+                    "arriving in bursts.")
     bits.append("A count of reports measures reporting attention, not need.")
     return " ".join(bits)
 
@@ -660,7 +661,7 @@ def corroboration(lane: str, r: dict, generated: str) -> dict | None:
 
 
 def signal(lane: str, r: dict, hit: dict) -> dict:
-    """The one number an anomaly's tier rests on. Poisson tails stay in the item's own fields: `exceedance` is a
+    """The one number an anomaly's tier rests on. Tail probabilities stay in the item's own fields: `exceedance` is a
     share of the subject's baseline readings, which these counts do not have."""
     if hit["indicator"] == "RL-IND-1":
         pc = r["place_context"]

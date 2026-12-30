@@ -410,10 +410,15 @@ def build_site(root: Path = ROOT, snapshot: dict | None = None) -> dict[str, str
                                                             else p.read_text(encoding="utf-8"))
     for p in sorted((root / "doctrine").glob("*.md")):
         files[f"doctrine/{p.name}"] = p.read_text(encoding="utf-8")
-    # The method as a page of the site, beside its Markdown: a browser shows a .md file as raw text.
-    method = root / "doctrine" / "method.md"
-    if method.exists():
-        files["doctrine/method.html"] = methodpage.render(method.read_text(encoding="utf-8"))
+    # The method and the validation page as pages of the site, beside their Markdown: a browser shows a .md file as
+    # raw text.
+    for name in methodpage.DESCRIPTIONS:
+        doc = root / "doctrine" / name
+        if doc.exists():
+            files[f"doctrine/{doc.stem}.html"] = methodpage.render(doc.read_text(encoding="utf-8"), name)
+    figures = root / "doctrine" / "validation.json"
+    if figures.exists():
+        files["doctrine/validation.json"] = figures.read_text(encoding="utf-8")
     # The map's country outlines, projected and thinned from the kit's copy of Natural Earth.
     kit_countries = root / "doctrine" / "kit" / "geo" / "countries.json"
     if kit_countries.exists():

@@ -124,7 +124,7 @@ class MethodPage(unittest.TestCase):
     def test_links_are_https_or_the_sites_own_files(self):
         for t, a in self.o.tags:
             if t == "a":
-                self.assertRegex(a["href"], r"^(https://|\.\./|method\.md$|#)", a["href"])
+                self.assertRegex(a["href"], r"^(https://|\.\./|method\.md$|validation\.html$|#)", a["href"])
                 if a["href"].startswith("https://"):
                     self.assertTrue(a["href"].startswith(cli.ALLOWED_URL_PREFIXES + ("https://github.com/metacog-osint/relief",)), a["href"])
 
@@ -167,6 +167,9 @@ class BuiltPage(unittest.TestCase):
         hrefs = [a.get("href") for t, a in outline(self.index).tags if t == "a"]
         self.assertEqual(hrefs.count("doctrine/method.html"), 2)
         self.assertNotIn("doctrine/method.md", hrefs, "a browser shows the .md as raw text")
+        self.assertIn("doctrine/validation.html", hrefs)
+        for name in ("validation.html", "validation.json"):
+            self.assertTrue((self.tmp / "site" / "doctrine" / name).is_file(), name)
 
     def test_every_element_the_script_looks_up_is_in_the_page(self):
         ids = {a["id"] for t, a in outline(self.index).tags if "id" in a}

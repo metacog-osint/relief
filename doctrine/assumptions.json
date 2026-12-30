@@ -43,6 +43,12 @@
       "assumption": "A country's plan is comparable with last year's plan for it, so a change in people in need reflects the situation. Methods change between Humanitarian Needs Overviews (the 2026 cycle narrowed many plans), so a fall can be a change of scope.",
       "status": "strained",
       "test": "RL-IND-3 marks only rises of 25% or more; the page shows each change with both years' figures."
+    },
+    {
+      "id": "RL-ASM-8",
+      "assumption": "Counts can be compared with a simple chance model at the place's own past average. RL-IND-1 assumes that a country's emergencies arrive independently of each other (Poisson). RL-IND-4 assumes that every country and disaster has the same spread, a variance 2.9 times the mean (negative binomial).",
+      "status": "strained",
+      "test": "tools/validate.py. RL-IND-1: 21 marks in 6,865 country-quarters against about 17.5 expected by chance, so Poisson holds there. RL-IND-4: a Poisson model gave 13 marks in six weeks against about 1.4 expected, and weekly counts varied 2.89 times as much as it allows, so relief-0.14 replaced it. The spread is fitted to those same six weeks and disasters alone gave 3.93; measure it again when more weeks are archived."
     }
   ]
 }

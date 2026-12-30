@@ -1,4 +1,4 @@
-# Method: Relief, relief-0.13
+# Method: Relief, relief-0.14
 
 ## What it measures
 Seven publishers' own records, read each run from their public APIs, HDX and ECDC's listing page (three of them with a key):
@@ -102,8 +102,11 @@ meets one of RL-IND-1 to RL-IND-6 below: unusual for that place against its own 
   plan whose people in need is at least 25% above last year's plan for that country is tier anomaly. Plans change
   scope between years (the 2026 cycle narrowed many), so only rises are marked.
 - **ReliefWeb reports.** For each current disaster and each country, the reports posted in the last 7 days against
-  the mean per week over the 12 weeks before (Poisson tail probability published). **RL-IND-4** (set 18 Nov 2026):
-  at least 10 reports in 7 days and a tail probability below 0.01 is tier anomaly. A new disaster with no reports
+  the mean per week over the 12 weeks before, with the tail probability of at least that many. **RL-IND-4** (set 18
+  Nov 2026): at least 10 reports in 7 days and a tail probability below 0.01 is tier anomaly. Reports arrive in
+  bursts, so since relief-0.14 the tail is that of a negative binomial count whose variance is 2.9 times its mean
+  (`reports.spread`). The figure is pooled over the busier countries in six archived weeks, because 12 weekly counts
+  are too few to measure it for one country. A new disaster with no reports
   before has a mean of 0, so 10 reports in its first week meet it.
 - **Food prices.** A series is one food in one unit and currency (WFP's commodity code, unit and currency), Retail.
   For each series priced in both of two consecutive months, the national price is the median across the markets
@@ -125,6 +128,9 @@ meets one of RL-IND-1 to RL-IND-6 below: unusual for that place against its own 
   of them scored, because December 2026 has only eleven months on the new scale. HDX Signals' second level (the
   highest in three years) is not computed: Relief reads one year. An item's `event_start` is the start of the
   index's month, with no `event_end`.
+
+How often these rules mark something, and how often chance alone would, is on a separate page:
+[How Relief's rules perform](validation.html).
 
 ## What it cannot show
 - An IFRC appeal shows where the Red Cross and Red Crescent asked for money. Crises the ICRC leads (most armed
@@ -223,6 +229,11 @@ map; UNHCR refugee figures and the INFORM Risk index (both open licences, in HAP
 forbid redistribution).
 
 ## Change log
+- relief-0.14 (30 Dec 2026): RL-IND-4's chance allows for reports arriving in bursts (negative binomial, variance 2.9
+  times the mean), where it was a Poisson tail that made high counts look rarer than they are. The thresholds are
+  unchanged. On six archived weeks, marked countries fall from 13 to 5 and marked disasters from 2 to 1. The page
+  [How Relief's rules perform](validation.html) gives the test, and the first figures on how often the rules mark
+  something.
 - relief-0.13 (30 Dec 2026): a short read of ECDC's listing no longer replaces the full list, so events stop
   appearing to end and return. From 23 to 30 Dec 2026 the history log recorded such swings, between about 10 and 54
   events, as ended and new events; those entries are left as they were written. WHO's yearly report on its own
@@ -245,15 +256,6 @@ forbid redistribution).
   least 6 above the country's highest in the year before, HDX Signals' rule).
 - relief-0.6 (23 Dec 2026): WFP food-price lane through HDX HAPI (`RL-FP-*`, one item per country) and RL-IND-5
   (median month-on-month rise of at least 10% high, over 25% severe, HDX Signals' rule).
-- relief-0.1 (16 Nov 2026): first slice, IFRC appeals and WHO Disease Outbreak News.
-- Kit 0.6.13 (27 Nov 2026, method unchanged): IFRC and WHO items carry the event ladder's `corroboration` member
-  (verified, basis official); see Event ladder above.
-- relief-0.2 (16 Nov 2026): thresholds for RL-IND-1 (p < 0.01, at least 2 appeals) and RL-IND-2 (first WHO
-  notice for a country in two years); items that meet one are tier anomaly with a `baseline_ref`.
-- relief-0.4 (26 Nov 2026): regional and global IFRC appeals (code with no country in it) are flagged
-  (`appeal.regional`), placed in their GO emergency's countries instead of the country GO records them under
-  (kept as `appeal.recorded_country`, with `appeal.office`), and left out of every country's appeal baseline.
-  The history index marks their new lines `regional`; earlier lines are unchanged.
 - relief-0.5 (9 Dec 2026): RL-IND-1 counts emergencies, not appeals: two appeals for one GO emergency count
   once, in the window and in the baseline (Kenya's four appeals in 90 days were three emergencies, which is not
   below the 1% threshold; the thresholds are unchanged). `place_context` gains `emergencies_last_90_days`,
@@ -261,6 +263,15 @@ forbid redistribution).
   emergencies; the appeal counts stay. Anticipatory allocations are marked (`appeal.anticipatory`). An appeal
   whose GO country is empty, or contradicted by its code and name, is placed by its code
   (`appeal.country_from_code`, `appeal.recorded_country`).
+- Kit 0.6.13 (27 Nov 2026, method unchanged): IFRC and WHO items carry the event ladder's `corroboration` member
+  (verified, basis official); see Event ladder above.
+- relief-0.4 (26 Nov 2026): regional and global IFRC appeals (code with no country in it) are flagged
+  (`appeal.regional`), placed in their GO emergency's countries instead of the country GO records them under
+  (kept as `appeal.recorded_country`, with `appeal.office`), and left out of every country's appeal baseline.
+  The history index marks their new lines `regional`; earlier lines are unchanged.
 - relief-0.3 (18 Nov 2026): HDX HAPI lane (OCHA FTS plans and funding, OCHA HPC people in need) and ReliefWeb lane
   (current disasters, report counts); RL-IND-3 (people in need at least 25% above last year's plan) and RL-IND-4
   (at least 10 ReliefWeb reports in 7 days, p < 0.01 at the own 12-week mean).
+- relief-0.2 (16 Nov 2026): thresholds for RL-IND-1 (p < 0.01, at least 2 appeals) and RL-IND-2 (first WHO
+  notice for a country in two years); items that meet one are tier anomaly with a `baseline_ref`.
+- relief-0.1 (16 Nov 2026): first slice, IFRC appeals and WHO Disease Outbreak News.
