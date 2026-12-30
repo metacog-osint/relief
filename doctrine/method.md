@@ -100,7 +100,8 @@ meets one of RL-IND-1 to RL-IND-6 below: unusual for that place against its own 
   national total as category "total" (2025) or "" (2026); "total" is used where both exist, because in the 2025
   data "" is not always the total (Myanmar 2025: 1,957,173 against 19,902,649). **RL-IND-3** (set 18 Nov 2026): a
   plan whose people in need is at least 25% above last year's plan for that country is tier anomaly. Plans change
-  scope between years (the 2026 cycle narrowed many), so only rises are marked.
+  scope between years (the 2026 cycle narrowed many), so only rises are marked. A new year's plan listed before its people in need
+  are published shows the year before's figure with that year, and RL-IND-3 is not judged on it.
 - **ReliefWeb reports.** For each current disaster and each country, the reports posted in the last 7 days against
   the mean per week over the 12 weeks before, with the tail probability of at least that many. **RL-IND-4** (set 18
   Nov 2026): at least 10 reports in 7 days and a tail probability below 0.01 is tier anomaly. Reports arrive in

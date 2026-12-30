@@ -392,10 +392,13 @@ def hapi_summary(r: dict) -> str:
                     + (f"{pp['funded_share']:.0%} funded." if pp.get("funded_share") is not None else "funding unstated."))
     n = r.get("needs")
     if n and n.get("people_in_need") is not None:
-        s = f"The plan counts {n['people_in_need']:,} people in need"
+        counts = (f"The {r['year']} needs figure is not published yet. The {n['year']} figures counted" if n.get("carried")
+                  else "The plan counts")
+        s = f"{counts} {n['people_in_need']:,} people in need"
         if n.get("people_targeted"):
-            s += f" and targets {n['people_targeted']:,}"
-        s += f" in {n['year']}"
+            s += f" and {'targeted' if n.get('carried') else 'targets'} {n['people_targeted']:,}"
+        if not n.get("carried"):
+            s += f" in {n['year']}"
         if n.get("people_in_need_prior_year"):
             ch = n["people_in_need"] / n["people_in_need_prior_year"] - 1
             s += f", against {n['people_in_need_prior_year']:,} in need in {n['year'] - 1} ({ch:+.0%})"

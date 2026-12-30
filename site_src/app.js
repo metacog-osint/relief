@@ -229,7 +229,8 @@
       var hit = n && n.people_in_need !== null && n.people_in_need_prior_year && n.people_in_need >= n.people_in_need_prior_year * 1.25;
       return '<tr id="' + esc(p.id) + '"><td>' + esc(cname(p.country)) + "</td><td>" + esc(p.appeal_name || p.appeal_code) +
         ' <span class="muted small">' + esc(p.appeal_type) + (p.carried ? ", " + esc(p.year) + " plan" : "") + "</span></td><td>" + esc(usd(p.requirements_usd)) + "</td><td>" + esc(pct(p.funded_share)) +
-        "</td><td>" + esc(pp ? pct(pp.funded_share) : "–") + "</td><td>" + esc(n && n.people_in_need !== null ? num(n.people_in_need) : "–") + "</td><td>" +
+        "</td><td>" + esc(pp ? pct(pp.funded_share) : "–") + "</td><td>" + esc(n && n.people_in_need !== null ? num(n.people_in_need) : "–") +
+        (n && n.carried ? ' <span class="muted small">(' + esc(n.year) + "; " + esc(p.year) + " not published yet)</span>" : "") + "</td><td>" +
         (ch === null ? '<span class="muted">–</span>' : (hit ? '<span class="badge badge-warn">unusual, ' : "<span>") + esc(change(ch)) + "</span>") + "</td><td>" + checked("hapi") + "</td></tr>";
     }).join("") + "</tbody>" : "<tbody><tr><td class='muted'>No plan read yet.</td></tr></tbody>";
     var by = {};

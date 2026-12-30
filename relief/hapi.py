@@ -15,7 +15,8 @@ redistribution) and conflict events (ACLED's own terms).
 
 Published: one record per plan per country for the current year (FTS's "Not specified" rows, money outside any
 plan, are left out), with last year's plan of the same type for that country, and, on the country's own plan, the
-intersectoral people in need and targeted against last year's.
+intersectoral people in need and targeted against last year's. Until OCHA publishes the new year's figure, a new plan
+shows the year before's, with that year and marked `carried`, and no change against it (RL-IND-3 is not judged).
 
 A country in a regional plan often has funding reported but no required amount of its own: FTS states the requirement
 once, for the region, and HAPI returns no row for the region. Such a plan has no record here, because its funded share
@@ -225,16 +226,24 @@ def build(funding: list[dict], needs: list[dict], resources: list[dict], licence
             rec["carried"] = True
             if any(follows(new, p) for new in unpriced.get(year, [])):
                 rec["successor_listed"] = True
-        if carrier.get(cc) == p["appeal_code"] and (cc, plan_year) in nd:
-            now_n, before = nd[(cc, plan_year)], nd.get((cc, plan_year - 1)) or {}
+        now_n, before = nd.get((cc, plan_year)), nd.get((cc, plan_year - 1)) or {}
+        needs_year = plan_year
+        # A new year's plan listed before its needs figure: the year before's figure, and nothing to compare it with.
+        stale = (plan_year == year and (now_n or {}).get("people_in_need") is None
+                 and before.get("people_in_need") is not None)
+        if stale:
+            now_n, before, needs_year = before, {}, plan_year - 1
+        if carrier.get(cc) == p["appeal_code"] and now_n:
             nm = meta(now_n["resource_hdx_id"])
             if nm["licence"]:
                 pin, prev = now_n["people_in_need"], before.get("people_in_need")
                 rec["needs"] = {
-                    "year": plan_year, "people_in_need": pin, "people_targeted": now_n["people_targeted"],
+                    "year": needs_year, "people_in_need": pin, "people_targeted": now_n["people_targeted"],
                     "people_in_need_prior_year": prev, "people_targeted_prior_year": before.get("people_targeted"),
                     "people_in_need_change": round(pin / prev - 1, 3) if pin is not None and prev else None,
                     "source": nm}
+                if stale:
+                    rec["needs"]["carried"] = True
             else:
                 held["licence"] += 1
         out.append(rec)

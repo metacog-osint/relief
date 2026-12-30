@@ -331,6 +331,25 @@ class HapiNeeds(unittest.TestCase):
         self.assertIn("This is the 2026 plan", text)
         self.assertNotIn("last year", text.lower())
 
+    def test_a_new_plan_without_a_needs_figure_shows_the_year_before(self):
+        needs = [{"sector_code": "Intersectoral", "admin_level": 0, "category": "total", "population_status": "INN",
+                  "location_code": "KEN", "reference_period_start": f"{y}-01-01", "population": n, "resource_hdx_id": "r"}
+                 for y, n in ((2025, 100), (2026, 130))]
+        new = self.OLD + [("HKEN27", self.OWN, "KEN", "2027-01-01", "2027-12-31")]
+        rec = self.plans(new, "2027-01-04", needs)[0]["HKEN27"]
+        n = rec["needs"]
+        self.assertEqual((n["year"], n["people_in_need"], n["carried"]), (2026, 130, True))
+        self.assertIsNone(n["people_in_need_prior_year"])
+        self.assertIsNone(n["people_in_need_change"])
+        self.assertIsNone(feed.rule("hapi", rec, "2027-01-04T00:00:00Z"))   # 130 against 100 is not judged again
+        text = feed.hapi_summary(rec)
+        self.assertIn("The 2027 needs figure is not published yet. The 2026 figures counted 130 people in need.", text)
+        self.assertNotIn("RL-IND-3", text)
+        published = needs + [{**needs[0], "reference_period_start": "2027-01-01", "population": 170}]
+        n = self.plans(new, "2027-01-04", published)[0]["HKEN27"]["needs"]
+        self.assertEqual((n["year"], n["people_in_need"], n["people_in_need_prior_year"]), (2027, 170, 130))
+        self.assertNotIn("carried", n)
+
     def test_the_request_reaches_the_year_before_a_kept_plan(self):
         self.assertEqual([hapi.read_from(date.fromisoformat(d)) for d in
                           ("2026-12-31", "2027-01-01", "2027-03-31", "2027-04-01")],
