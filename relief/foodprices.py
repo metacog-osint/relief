@@ -12,8 +12,9 @@ The measurement, for each country:
   months (the same markets, so a market joining or leaving does not move the figure). The series' change is this
   month's national price over last month's, minus one.
 - The country's change is the median of its series' changes, and needs at least MIN_SERIES series.
-WFP's national-average rows (admin level 0) are left out: the markets are read directly. Prices are in local
-currency, as WFP reports them, so a fall in the currency shows as a rise in prices.
+WFP's national-average rows are left out: the markets are read directly. Most are at admin level 0, but WFP also names
+some as a market in a district ("Ankara (national average)"), so the market's name is tested too. A country with no other
+rows gets no item and is listed in `extra.national_average_only`. Prices are in local currency, as WFP reports them, so a fall in the currency shows as a rise in prices.
 
 A month is WFP's reference month (`reference_period_start`); some countries' months run from the 15th to the 14th.
 The thresholds (RL-IND-5, HDX Signals' rule for WFP market prices) are in feed.py.
@@ -48,6 +49,19 @@ def _mi(month: str) -> int:
     return int(month[:4]) * 12 + int(month[5:7])
 
 
+def is_national_average(r: dict) -> bool:
+    return r.get("admin_level") == 0 or "national average" in (r.get("market_name") or "").casefold()
+
+
+def national_average_only(rows: list[dict]) -> list[str]:
+    """alpha-2 codes of the countries whose retail prices in this read are all WFP's national averages."""
+    avg, markets = set(), set()
+    for r in rows:
+        if r.get("price_type") == "Retail" and r.get("price_flag") == "actual":
+            (avg if is_national_average(r) else markets).add(iso.a2(r.get("location_code")))
+    return sorted(avg - markets - {None})
+
+
 def measure(rows: list[dict]) -> dict[str, dict]:
     """alpha-2 -> the country's latest month pair and its series' changes (no licence or source applied)."""
     # (country, commodity, unit, currency) -> month -> market -> price; plus names and periods
@@ -56,7 +70,7 @@ def measure(rows: list[dict]) -> dict[str, dict]:
     periods: dict[tuple[str, str], list[str]] = defaultdict(list)
     resources: dict[str, set] = defaultdict(set)
     for r in rows:
-        if r.get("admin_level") == 0 or r.get("price_type") != "Retail" or r.get("price_flag") != "actual":
+        if is_national_average(r) or r.get("price_type") != "Retail" or r.get("price_flag") != "actual":
             continue
         cc, month, price = iso.a2(r.get("location_code")), (r.get("reference_period_start") or "")[:7], r.get("price")
         mk = r.get("market_code") or r.get("market_name")
@@ -138,5 +152,5 @@ def build(rows: list[dict], resources: list[dict], licences: dict[str, str]) -> 
     months = sorted({r["food_prices"]["month"] for r in out})
     extra = {"published": len(out), "rows_read": len(rows), "left_out": held,
              "months": {mo: sum(1 for r in out if r["food_prices"]["month"] == mo) for mo in months},
-             "min_series": MIN_SERIES}
+             "national_average_only": national_average_only(rows), "min_series": MIN_SERIES}
     return out, extra

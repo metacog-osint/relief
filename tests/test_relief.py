@@ -60,6 +60,8 @@ def getter(url: str, timeout: int) -> bytes:
     if "goadmin.ifrc.org/api/v2/event/" in url:
         ev = url.split("/api/v2/event/")[1].split("/")[0]
         return json.dumps(json.loads((FIX / "ifrc_events.json").read_text(encoding="utf-8"))[ev]).encode()
+    if "goadmin.ifrc.org" in url and "start_date__lt" in url:
+        return json.dumps({"count": 0, "next": None, "results": []}).encode()
     if "goadmin.ifrc.org" in url:
         return (FIX / ("ifrc_active.json" if "status=0" in url else "ifrc_history.json")).read_bytes()
     if "ecdc.europa.eu/en/public-health-events" in url:

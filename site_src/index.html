@@ -109,8 +109,9 @@
     <div class="card-head"><h2 id="map-h">Where UN plans are short of funds, and where WHO has reported outbreaks</h2>
       <p class="muted small" id="map-sum">Each country with a current UN-coordinated plan is shaded by how much of what its plans
         require has been funded, as OCHA's Financial Tracking Service records it; a regional plan counts in each
-        country it covers. A dot marks a country a WHO Disease
-        Outbreak News notice named in the last 12 months. A country with no shading has no current UN-coordinated
+        country it gives an amount for. A hatched country is in a regional plan that states what it requires for the whole
+        region only, so its funded share is unknown. A dot marks a country a WHO Disease
+        Outbreak News notice named in the last 12 months. A country with neither shade nor hatching has no current UN-coordinated
         plan, which does not mean no need. Point at or tap a country for its figures; the same figures are in the
         <a href="#sec-plans">Plans</a> and <a href="#sec-outbreaks">Outbreaks</a> sections.</p></div>
     <ul class="mp-legend small" aria-label="Map key">
@@ -118,6 +119,7 @@
       <li><span class="mp-sw mp-f3"></span>25% to 49%</li>
       <li><span class="mp-sw mp-f2"></span>50% to 74%</li>
       <li><span class="mp-sw mp-f1"></span>75% or more</li>
+      <li><span class="mp-sw mp-fr"></span>in a regional plan, share unknown</li>
       <li><span class="mp-sw mp-f0"></span>no current UN plan</li>
       <li><span class="mp-key-dot"></span>WHO notice, last 12 months</li>
       <li><span class="mp-key-dot mp-key-ring"></span>one was WHO's first naming the country in two years</li>
@@ -196,6 +198,7 @@
         Early in a year, a plan for the year before stays here, marked with its year, until the new one is listed.
         Read through the HDX Humanitarian API; CC BY-IGO 3.0, shares and changes added by Relief.</p></div>
     <div class="scroll"><table id="plans" data-tic-fold data-tic-fold-find></table></div>
+    <p class="small muted" id="plan-unpriced"></p>
     <p class="small muted" id="plan-gap"></p>
   </section>
 
@@ -228,7 +231,8 @@
         change on the month before; a country's figure is the median of those changes, from at least 3 foods. Each
         country's own latest pair of months is used, because WFP's figures arrive at different times. A rise from 10%
         to 25% is marked high, and over 25% severe (indicator RL-IND-5, the rule HDX Signals uses for these prices).
-        Prices are in local currency, so a fall in the currency shows as a rise in prices.</p></div>
+        Prices are in local currency, so a fall in the currency shows as a rise in prices.
+        Countries for which WFP has only a national average, and no market's prices, are left out.</p></div>
     <p id="fp-none" class="small" hidden>No country's food prices rose 10% or more in its latest month.</p>
     <div class="scroll" id="fp-box"><table id="fp"></table></div>
     <details class="rest" id="fp-rest" hidden>

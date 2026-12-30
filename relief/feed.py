@@ -38,8 +38,8 @@ from . import places  # noqa: E402
 
 PROGRAM = "relief"
 NAME = "Relief"
-SITE = "https://relief.theintelligence.company"  # planned address; no DNS or Pages project yet
-METHOD = "relief-0.11"  # 0.2: RL-IND-1/2 (16 Nov 2026); 0.3: HAPI and ReliefWeb lanes, RL-IND-3/4 (18 Nov);
+SITE = "https://relief.theintelligence.company"
+METHOD = "relief-0.12"  # 0.2: RL-IND-1/2 (16 Nov 2026); 0.3: HAPI and ReliefWeb lanes, RL-IND-3/4 (18 Nov);
 #                        0.4: regional and global IFRC appeals placed by their emergency's countries (26 Nov);
 #                        0.5: RL-IND-1 counts emergencies, not appeals; anticipatory allocations tagged; an appeal
 #                        whose GO country is missing or contradicted by its name is placed by its code (9 Dec);
@@ -289,6 +289,8 @@ def ifrc_summary(r: dict, generated: str | None = None) -> str:
     if r.get("regional"):
         kind = {"DREF": "a multi-country DREF allocation", "Emergency Appeal": "a multi-country Emergency Appeal"}.get(
             r["appeal_type"], f"a multi-country appeal ({r['appeal_type']})")
+        if not r.get("country"):        # GO names a region only: nothing says how many countries it serves
+            kind = {"DREF": "a DREF allocation", "Emergency Appeal": "an Emergency Appeal"}.get(r["appeal_type"], "an appeal")
         ccs = ifrc_countries(r)
         names = ", ".join(_name(c) for c in ccs)
         office = f" ({r['office']})" if r.get("office") else ""
@@ -298,7 +300,8 @@ def ifrc_summary(r: dict, generated: str | None = None) -> str:
                  if ccs else "Relief could not read GO's emergency record for its countries in this run."
                  if r.get("countries_unread") else "GO lists no country for the emergency."),
                 f"IFRC's code {r['code']} marks a regional or global appeal; GO records it under "
-                f"{_name(r['country'])}{office}, which is not counted as that country's appeal."]
+                + (f"{_name(r['country'])}{office}, which is not counted as that country's appeal." if r.get("country")
+                   else f"{r.get('country_name_ifrc') or 'no country'}{office}.")]
     else:
         kind = {"DREF": "a DREF allocation", "Emergency Appeal": "an Emergency Appeal"}.get(
             r["appeal_type"], f"an appeal ({r['appeal_type']})")

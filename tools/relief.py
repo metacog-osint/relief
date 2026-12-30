@@ -74,12 +74,12 @@ def _pages(source_id, first_url, raw_dir, getter, limit=20):
 def _lane_ifrc(raw_dir, now, getter, keys, previous=None):
     today = _today(now)
     active, r1, n_active = _pages("ifrc-go-appeals", ifrc.ACTIVE_URL, raw_dir, getter)
-    history, r2, _ = _pages("ifrc-go-appeals", ifrc.HISTORY_URL.format(start=ifrc.baseline_start(today).isoformat()),
-                            raw_dir, getter)
+    start = ifrc.baseline_start(today).isoformat()
+    history, r2, _ = _pages("ifrc-go-appeals", ifrc.HISTORY_URL.format(start=start), raw_dir, getter)
+    earlier, r3, _ = _pages("ifrc-go-appeals", ifrc.EARLIER_URL.format(start=start), raw_dir, getter)
     if n_active < 50:
         raise ValueError(f"only {n_active} active appeals: GO's reply looks wrong")
-    records, extra = ifrc.build(active, history, today)
-    r3 = []
+    records, extra = ifrc.build(active, history, today, earlier)
 
     def read_event(ev_id):
         body, rec = fetch.fetch("ifrc-go-appeals", ifrc.EVENT_URL.format(id=ev_id), raw_dir, "json", timeout=90,
@@ -349,7 +349,9 @@ def page_data(snap: dict, records: list[dict], feed_doc: dict) -> dict:
                      "in_feed": not r.get("past_end_date"), "unusual": hit["indicator"] if hit else None})
     ccs = sorted({c for r in records for c in ([r["country"]] if r.get("country") else []) + (r.get("countries") or [])
                   + ([r["recorded_country"]] if r.get("recorded_country") else [])}
-                 | {c["country"] for c in ((snap.get("extra") or {}).get("reliefweb") or {}).get("countries") or []})
+                 | {c["country"] for c in ((snap.get("extra") or {}).get("reliefweb") or {}).get("countries") or []}
+                 | {p["country"] for p in ((snap.get("extra") or {}).get("hapi") or {}).get("without_amount") or []}
+                 | set(((snap.get("extra") or {}).get("foodprices") or {}).get("national_average_only") or []))
     return {"generated_at": snap["generated_at"], "method_version": snap["method_version"], "name": feed.NAME,
             "lanes": {k: {kk: vv for kk, vv in v.items() if kk != "fetches"} for k, v in snap["lanes"].items()},
             "extra": snap.get("extra") or {}, "items": rows,

@@ -1,8 +1,9 @@
 """IFRC GO appeals: Emergency Appeals and DREF allocations, as the IFRC publishes them.
 
-Read from the public GO API (goadmin.ifrc.org/api/v2/appeal/, no key). Two reads each run:
+Read from the public GO API (goadmin.ifrc.org/api/v2/appeal/, no key). Three reads each run:
   1. every appeal IFRC marks Active (status=0), whatever its start date;
-  2. every appeal that started since BASELINE_START, for each country's own record.
+  2. every appeal that started since BASELINE_START, for each country's own record;
+  3. every appeal that started before BASELINE_START, used only to date an emergency's first appeal (below).
 Published: active appeals, plus any appeal that started in the last RECENT_DAYS. The baseline reads are used for
 counts and links only; the records are never republished (GO's terms: non-commercial use, no copying of the data
 bank or a substantial part of it; maps, charts and analyses are allowed). history/ keeps an index (id, hash, link)
@@ -20,6 +21,7 @@ country is not the place the appeal serves. Such a record keeps GO's country as 
 published record names the emergency's countries as GO's emergency record lists them (`countries`). A failed read
 of one emergency record leaves the rest of the lane alone: the record keeps the countries last read for that
 emergency, or gets none and `countries_unread`, and the emergency is listed in the lane's `emergencies_unread`.
+GO files a few regional appeals under a region ("Africa Region") with no country code: such a record's `country` is None.
 
 Country from the code. GO's country field is now and then wrong or empty on a country appeal (MDRMG024, "Madagascar -
 Floods sEAP", is under Mauritius; a few are under GO's placeholder "IFRC", which has no country code). The code's
@@ -31,8 +33,10 @@ name for the appeal names the code's country and not GO's (MDRPS014, the Palesti
 Emergencies, not appeals. One emergency often draws more than one appeal (a DREF allocation, then an Emergency
 Appeal; an "imminent" allocation, then an Early Action Protocol), and GO ties them to one emergency record.
 `place_context` counts each country's emergencies once, at the start of its first appeal; an appeal GO ties to no
-emergency counts as its own. Anticipatory allocations (made ahead of a forecast or expected hazard: Early Action
-Protocols, "imminent" DREFs, readiness and preparedness allocations) are read from IFRC's appeal type and name
+emergency counts as its own. An emergency whose first appeal is older than the ten-year window is outside it, however
+many appeals follow, so the older appeals are read as well; they are used for that date only.
+
+Anticipatory allocations (made ahead of a forecast or expected hazard: Early Action Protocols, "imminent" DREFs, readiness and preparedness allocations) are read from IFRC's appeal type and name
 (`anticipatory`) and counted apart as well, because they were rare in the early years of the ten-year baseline.
 """
 from __future__ import annotations
@@ -47,6 +51,7 @@ from . import places
 API = "https://goadmin.ifrc.org/api/v2/appeal/"
 ACTIVE_URL = API + "?status=0&limit=500&ordering=-start_date&format=json"
 HISTORY_URL = API + "?start_date__gte={start}&limit=500&ordering=-start_date&format=json"
+EARLIER_URL = API + "?start_date__lt={start}&limit=500&ordering=-start_date&format=json"
 EVENT_URL = "https://goadmin.ifrc.org/api/v2/event/{id}/?format=json"
 COUNTRY_CODE = re.compile(r"^[A-Z]{3}([A-Z]{2})\d")
 # Words in IFRC's own name for an appeal that mark an allocation made ahead of a hazard. "EAP" and "sEAP" are IFRC's
@@ -56,6 +61,7 @@ ANTICIPATORY = re.compile(r"(?<![A-Za-z])(?:s?EAPs?|imminent|anticipat\w+|early[
 ANTICIPATORY_TYPES = ("Forecast Based Action",)
 EMERGENCY_PAGE = "https://go.ifrc.org/emergencies/{id}"
 COUNTRY_PAGE = "https://go.ifrc.org/countries/{id}"
+REGION_PAGE = "https://go.ifrc.org/regions/{id}"
 BASELINE_YEARS = 10
 RECENT_DAYS = 90
 
@@ -125,9 +131,9 @@ def parse_event(body: bytes) -> list[str]:
 
 
 def record(a: dict, country_ids: dict[str, int] | None = None) -> dict | None:
-    """One appeal as Relief keeps it, or None when neither GO nor the appeal's code gives it a country (a few
-    regional appeals have a region in its place). A regional or global appeal (module notes) gains `regional` and
-    `office`; an appeal placed by its code gains `country_from_code` and `recorded_country`; an anticipatory
+    """One appeal as Relief keeps it, or None when neither GO nor the appeal's code gives a country appeal its country.
+    A regional appeal that GO files under a region, not a country, has `country` None. A regional or global appeal
+    (module notes) gains `regional` and `office`; an appeal placed by its code gains `country_from_code` and `recorded_country`; an anticipatory
     allocation gains `anticipatory`. No other record changes, so a country appeal's stored hash stays the same.
     `country_ids` (go_country_ids) gives an appeal placed by its code, with no emergency, its country's GO page."""
     c = a.get("country") or {}
@@ -139,9 +145,11 @@ def record(a: dict, country_ids: dict[str, int] | None = None) -> dict | None:
         named = places.countries_in(a.get("name") or "")[0] if go_cc else [own]
         if own in named and go_cc not in named:
             cc, by_code = own, True
-    if not cc:
+    if not cc and not is_regional(a.get("code")):
         return None
     page_id = (country_ids or {}).get(cc, c.get("id")) if by_code else c.get("id")
+    region_id = (a.get("region") or {}).get("id")
+    page = REGION_PAGE.format(id=region_id) if not cc and region_id is not None else COUNTRY_PAGE.format(id=page_id)
     ev = a.get("event_details") or {}
     ev_id = a.get("event") or ev.get("id")
     req = _amount(a.get("amount_requested"))
@@ -168,7 +176,7 @@ def record(a: dict, country_ids: dict[str, int] | None = None) -> dict | None:
         "emergency_id": str(ev_id) if ev_id else None,
         "emergency_name": (ev.get("name") or "").strip() or None,
         "ifrc_severity": ev.get("ifrc_severity_level_display"),
-        "url": EMERGENCY_PAGE.format(id=ev_id) if ev_id else COUNTRY_PAGE.format(id=page_id),
+        "url": EMERGENCY_PAGE.format(id=ev_id) if ev_id else page,
     }
     if by_code:
         rec["country_from_code"] = True
@@ -290,8 +298,9 @@ def all_records(active: list[dict], history: list[dict]) -> list[dict]:
     return sorted(by_id.values(), key=lambda r: r["appeal_id"])
 
 
-def build(active: list[dict], history: list[dict], today: date) -> tuple[list[dict], dict]:
-    """(published records, extra). Records are de-duplicated on appeal id."""
+def build(active: list[dict], history: list[dict], today: date, earlier: list[dict] = ()) -> tuple[list[dict], dict]:
+    """(published records, extra). Records are de-duplicated on appeal id. `earlier` is the read of appeals from before
+    the baseline window: it only dates emergencies, and none of it is published or archived."""
     by_id: dict[str, dict] = {}
     skipped = 0
     ids = go_country_ids(active + history)
@@ -302,7 +311,8 @@ def build(active: list[dict], history: list[dict], today: date) -> tuple[list[di
             continue
         by_id.setdefault(r["appeal_id"], r)
     hist = [r for r in by_id.values()]
-    ctx = place_context(hist, today)
+    older = [r for r in (record(a, ids) for a in earlier) if r is not None and r["appeal_id"] not in by_id]
+    ctx = place_context(hist + older, today)
     recent_from = (today - timedelta(days=RECENT_DAYS)).isoformat()
     out = []
     for r in by_id.values():
@@ -314,7 +324,7 @@ def build(active: list[dict], history: list[dict], today: date) -> tuple[list[di
         out.append(r)
     out.sort(key=lambda r: (r["start_date"] or "", r["appeal_id"]), reverse=True)
     extra = {"active": sum(1 for r in out if r["status"] == "Active"), "published": len(out),
-             "baseline_appeals": len(hist), "no_country": skipped,
+             "baseline_appeals": len(hist), "earlier_appeals": len(older), "no_country": skipped,
              "regional": sum(1 for r in out if r.get("regional")),
              "regional_in_baseline": sum(1 for r in hist if r.get("regional")),
              "placed_by_code": sum(1 for r in out if r.get("country_from_code")),
