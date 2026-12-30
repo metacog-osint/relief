@@ -19,7 +19,9 @@ Part of The Intelligence Company's suite of public monitoring programs. It reads
   it is at least 6 and higher than any score the country had in the twelve months before.
 
 Measurements and publishers' records only: no probability, no warning. An IFRC appeal shows where the IFRC asked
-for money, not every place in need. Method: [`doctrine/method.md`](doctrine/method.md). Feed: `tic-feed/2`
+for money, not every place in need. Method: [`doctrine/method.md`](doctrine/method.md). How often the rules mark
+something, against chance: [How Relief's rules perform](https://relief.theintelligence.company/doctrine/validation.html)
+(`python tools/validate.py` recomputes it). Feed: `tic-feed/2`
 GeoJSON at `data/feed.geojson`.
 
 ```bash

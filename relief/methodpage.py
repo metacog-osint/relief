@@ -1,4 +1,4 @@
-"""The method document as a page of the site: doctrine/method.md, written in a small Markdown subset, rendered to
+"""The method and validation documents as pages of the site: doctrine/method.md and validation.md, written in a small Markdown subset, rendered to
 HTML inside the site's own header and footer. Standard library only.
 
 The subset is what method.md uses: `#`, `##` and `###` headings, paragraphs, one level of `- ` bullets (a bullet's
@@ -129,7 +129,7 @@ PAGE = """<!doctype html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23142235'/%3E%3Ccircle cx='16' cy='16' r='9' fill='none' stroke='%23e3a83b' stroke-width='3'/%3E%3Ccircle cx='16' cy='16' r='3' fill='%23e3a83b'/%3E%3C/svg%3E">
 <title>{title} · Relief</title>
-<meta name="description" content="How Relief reads IFRC appeals, WHO outbreak notices, UN-coordinated plans and ReliefWeb's disasters: what it measures, what counts as unusual for a place, what it cannot show, and each publisher's terms.">
+<meta name="description" content="{description}">
 <link rel="stylesheet" href="../style.css">
 <link rel="stylesheet" href="../tic-nav.css">
 <link rel="stylesheet" href="../tic-shell.css">
@@ -146,8 +146,8 @@ PAGE = """<!doctype html>
 <main id="main" class="wrap">
   <section class="hero">
     <h1>{title}</h1>
-    <p class="small muted"><a href="../">Relief's page</a> shows the records this method describes. This document is
-      also kept as <a href="method.md">plain Markdown</a>.</p>
+    <p class="small muted"><a href="../">Relief's page</a> shows the records this document describes. It is
+      also kept as <a href="{source}">plain Markdown</a>.</p>
   </section>
   <article class="card prose method">
 {body}
@@ -167,6 +167,15 @@ PAGE = """<!doctype html>
 """
 
 
-def render(md: str) -> str:
+DESCRIPTIONS = {
+    "method.md": "How Relief reads IFRC appeals, WHO outbreak notices, UN-coordinated plans and ReliefWeb's disasters: "
+                 "what it measures, what counts as unusual for a place, what it cannot show, and each publisher's terms.",
+    "validation.md": "How often Relief's six rules mark something unusual, how often chance alone would, and a case "
+                     "where a mark was wrong.",
+}
+
+
+def render(md: str, source: str = "method.md") -> str:
     title, inner = body(md)
-    return PAGE.format(title=html.escape(title or "Method"), body=inner)
+    return PAGE.format(title=html.escape(title or "Method"), body=inner, source=source,
+                       description=html.escape(DESCRIPTIONS[source], quote=False))

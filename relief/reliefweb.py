@@ -18,12 +18,16 @@ import json
 import urllib.parse
 from datetime import datetime, timedelta, timezone
 
-from . import ifrc, iso
+from . import iso
 
 API = "https://api.reliefweb.int/v2"
 KEY_ENV = "RELIEFWEB_APPNAME"
 WEEK_DAYS = 7
 BASELINE_WEEKS = 12
+# Reports arrive in bursts, so a weekly count varies more than a Poisson count does: its variance is about this many
+# times its mean. Pooled over the countries with at least 5 reports a week in six archived weeks, November to December
+# 2026 (tools/validate.py, doctrine/validation.json).
+SPREAD = 2.9
 COUNTRY_PAGE = "https://reliefweb.int/country/{iso3}"
 
 _DISASTER_FIELDS = ["glide", "status", "date.event", "date.created", "date.changed", "primary_type.name",
@@ -80,10 +84,26 @@ def _utc(s: str | None) -> str | None:
     return datetime.fromisoformat(s).astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+def burst_tail(k: int, mean: float, spread: float = SPREAD) -> float:
+    """P(X >= k) for a weekly count with this mean whose variance is `spread` times the mean (negative binomial).
+    With no reports before, the mean is 0 and any count above 0 has a tail of 0."""
+    if k <= 0:
+        return 1.0
+    if mean <= 0:
+        return 0.0
+    size, stay = mean / (spread - 1), 1 - 1 / spread
+    term, below = spread ** -size, 0.0
+    for i in range(k):
+        below += term
+        term *= stay * (size + i) / (i + 1)
+    return max(0.0, min(1.0, 1.0 - below))
+
+
 def attention(week: int, before: int) -> dict:
     lam = before / BASELINE_WEEKS
     return {"reports_last_7_days": week, "mean_per_week": round(lam, 3), "reports_in_baseline": before,
-            "baseline_weeks": BASELINE_WEEKS, "tail_probability": round(ifrc.poisson_tail(week, lam), 4)}
+            "baseline_weeks": BASELINE_WEEKS, "tail_probability": round(burst_tail(week, lam), 4),
+            "spread": SPREAD}
 
 
 def build(disasters: dict, week: dict, baseline: dict, now: str) -> tuple[list[dict], dict]:

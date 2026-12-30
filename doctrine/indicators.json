@@ -44,7 +44,7 @@
       "id": "RL-IND-4",
       "text": "ReliefWeb posts far more reports on a disaster, or on a country, in a week than its own recent record makes likely.",
       "series": "reliefweb_report_counts",
-      "rule": "set 18 Nov 2026: at least 10 ReliefWeb reports in the last 7 days on the disaster (or with the country as main country), and a Poisson tail probability of at least that many below 0.01 at its mean per week over the 12 weeks before",
+      "rule": "set 18 Nov 2026: at least 10 ReliefWeb reports in the last 7 days on the disaster (or with the country as main country), and a tail probability of at least that many below 0.01 at its mean per week over the 12 weeks before. Since relief-0.14 (30 Dec 2026) the tail is negative binomial with a variance 2.9 times the mean, because reports arrive in bursts (before, Poisson); the thresholds are unchanged",
       "gentry": {
         "predictive": true,
         "diagnostic": false,
