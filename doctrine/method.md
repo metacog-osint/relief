@@ -118,7 +118,14 @@ meets one of RL-IND-1 to RL-IND-6 below: unusual for that place against its own 
   its series' changes, from at least 3 series, in its own latest pair of months: WFP's figures arrive at different
   times country by country (in Dec 2026, 11 countries had November figures and 25 had October as their latest).
   **RL-IND-5** (set 23 Dec 2026, HDX Signals' rule for WFP market prices): a change from 10% to 25% is level high,
-  over 25% level severe; both are tier anomaly, and the item's `food_prices.level` says which. Prices are in local
+  over 25% level severe; both are tier anomaly, and the item's `food_prices.level` says which.
+  A country whose median food costs 5 times the month before or more, or a fifth or less, is held back: the item
+  stays, `food_prices.held` gives the ratio, and there is no change, no level and no mark. A move that large in at least half of
+  the foods at once is more likely a new unit or currency in the file than a change in prices. In WFP's figures from
+  August 2025 to November 2026 (691 country-months), the median food cost 0.69 to 1.28 times the month before in every
+  case but one: Mauritania in November 2026, where 13 of 14 foods cost 9 to 12 times as much. The test applies to every country and
+  never to a single food, because one food can move that far for real: in those months 20 single-food changes
+  reached 5 times or a fifth, and 7 of them were outside Mauritania. Prices are in local
   currency, as WFP reports them, so a fall in the currency shows as a rise in prices. A month is WFP's reference
   month; some countries' months run from the 15th to the 14th (Sudan's November is 15 Nov to 14 Dec). An item's
   `event_start` is the start of its latest month, with no `event_end`: the prices stand until WFP's next month.
@@ -230,6 +237,9 @@ map; UNHCR refugee figures and the INFORM Risk index (both open licences, in HAP
 forbid redistribution).
 
 ## Change log
+- relief-0.15 (30 Dec 2026): a country's food price change is held back when its median food costs 5 times the month
+  before or more, or a fifth or less (`food_prices.held`). It applies to Mauritania, which was marked severe at +900%
+  before. The thresholds of RL-IND-5 are unchanged.
 - relief-0.14 (30 Dec 2026): RL-IND-4's chance allows for reports arriving in bursts (negative binomial, variance 2.9
   times the mean), where it was a Poisson tail that made high counts look rarer than they are. The thresholds are
   unchanged. On six archived weeks, marked countries fall from 13 to 5 and marked disasters from 2 to 1. The page

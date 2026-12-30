@@ -56,8 +56,10 @@ We have not measured a rate of false marks for these rules.
 - **People in need (RL-IND-3)** compares a country's UN-coordinated plan with its plan for the year before. A rise of
   25% or more is marked. Plans can change scope between years, so a rise can come from the plan's method.
 - **Food prices (RL-IND-5)** compares a country's retail food prices in its latest month with the month before. A
-  median rise of at least 10% is marked. The rule comes from HDX Signals. It does not allow for seasons, for a fall in
-  the currency or for a change of unit in the source file.
+  median rise of at least 10% is marked. The rule comes from HDX Signals. It does not allow for seasons or for a fall in
+  the currency. A country whose median food costs 5 times the month before or more, or a fifth or less, is held back and not
+  marked, because a move that large usually means a new unit or currency in the source file. Until 30 December 2026
+  Relief marked Mauritania as severe on such a move, at +900%.
 - **INFORM Severity (RL-IND-6)** compares a country's score with its highest score in the twelve months before. The
   score must be at least 6. The rule also comes from HDX Signals. A rise of 0.1 is enough to meet it.
 

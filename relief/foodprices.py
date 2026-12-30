@@ -12,6 +12,8 @@ The measurement, for each country:
   months (the same markets, so a market joining or leaving does not move the figure). The series' change is this
   month's national price over last month's, minus one.
 - The country's change is the median of its series' changes, and needs at least MIN_SERIES series.
+- A median of HOLD_RATIO times the month before or more, or that far down, is held back: the item stays and says so,
+  with no change and no level, because it marks a new unit or currency in the file, not a price (see hold).
 WFP's national-average rows are left out: the markets are read directly. Most are at admin level 0, but WFP also names
 some as a market in a district ("Ankara (national average)"), so the market's name is tested too. A country with no other
 rows gets no item and is listed in `extra.national_average_only`. Prices are in local currency, as WFP reports them, so a fall in the currency shows as a rise in prices.
@@ -37,6 +39,7 @@ RECORDED_LICENCE = "cc-by-igo"
 MONTHS_BACK = 4      # the read starts on the first day of the month this many months before the current one
 MIN_SERIES = 3       # a country needs at least this many series priced in both months
 TOP = 3              # the largest rises kept on each record
+HOLD_RATIO = 5.0     # a country's median at least this many times the month before, or under its inverse, is held back
 MIN_ROWS = 200       # fewer rows than this in a read means HAPI's reply is wrong (about 97,000 in Dec 2026)
 
 
@@ -112,6 +115,20 @@ def measure(rows: list[dict]) -> dict[str, dict]:
     return out
 
 
+def hold(fp: dict) -> dict:
+    """The record's `food_prices`, with its change held back when the median food moved by HOLD_RATIO or more.
+
+    From Aug 2025 to Nov 2026 WFP's file gave 691 country-months. In 690 of them the median food cost 0.69 to 1.28
+    times the month before; in the other, 13 of Mauritania's 14 foods cost 9 to 12 times as much. The test is on the
+    country's median and never on one food, because a single food can fall or rise that far for real. It works in both
+    directions, so a later correction in the file is not published as a collapse in prices. Safe to apply twice."""
+    ch = fp.get("change")
+    if not isinstance(ch, (int, float)) or 1 / HOLD_RATIO < 1 + ch < HOLD_RATIO:
+        return fp
+    return {**fp, "change": None, "series_rising": None, "series_falling": None, "largest_rises": [],
+            "held": {"median_ratio": round(1 + ch, 4), "limit_ratio": HOLD_RATIO}}
+
+
 def build(rows: list[dict], resources: list[dict], licences: dict[str, str]) -> tuple[list[dict], dict]:
     """(published records, extra). A country is published only when its rows' dataset licence is open."""
     from .hapi import HDX_DATASET, OPEN_LICENCES
@@ -133,14 +150,14 @@ def build(rows: list[dict], resources: list[dict], licences: dict[str, str]) -> 
             "key": f"fp:{cc}",
             "lane": "foodprices",
             "country": cc,
-            "food_prices": {
+            "food_prices": hold({
                 "month": m["month"], "prior_month": m["prior_month"], "change": change,
                 "series": len(ser), "series_rising": sum(1 for s in ser if s["change"] > 0),
                 "series_falling": sum(1 for s in ser if s["change"] < 0),
                 "markets": max(s["markets"] for s in ser),
                 "currencies": sorted({s["currency"] for s in ser if s["currency"]}),
                 "largest_rises": top,
-            },
+            }),
             "period_start": m["period_start"],
             "period_end": m["period_end"],
             "source": {"dataset": stub, "dataset_title": metas[0].get("dataset_hdx_title"),
@@ -152,5 +169,6 @@ def build(rows: list[dict], resources: list[dict], licences: dict[str, str]) -> 
     months = sorted({r["food_prices"]["month"] for r in out})
     extra = {"published": len(out), "rows_read": len(rows), "left_out": held,
              "months": {mo: sum(1 for r in out if r["food_prices"]["month"] == mo) for mo in months},
-             "national_average_only": national_average_only(rows), "min_series": MIN_SERIES}
+             "national_average_only": national_average_only(rows), "min_series": MIN_SERIES,
+             "held_back": [r["country"] for r in out if r["food_prices"].get("held")]}
     return out, extra

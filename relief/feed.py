@@ -15,7 +15,8 @@ threshold is met (16 Nov 2026), then "anomaly", a measurement against the place'
   Since 18 Nov 2026; since relief-0.14 the tail allows for reports arriving in bursts (`reliefweb.burst_tail`).
 - RL-IND-5: a country whose retail food prices (WFP market monitoring, via HDX HAPI) rose by a median of at least
   10% in its latest month: level "high" from 10% to 25%, "severe" over 25% (HDX Signals' rule for WFP market
-  prices). Since 23 Dec 2026 (relief-0.6).
+  prices). Since 23 Dec 2026 (relief-0.6). A median of 5 times the month before or more, or a fifth or less, is held
+  back and never marked (`foodprices.hold`, relief-0.15).
 - RL-IND-6: a country whose INFORM Severity Index score (ACAPS for INFORM, via HDX) is at least 6 and higher than
   its highest score in the twelve months before, on the same scale, with at least 6 of those months scored (HDX
   Signals' rule for INFORM Severity). Since 23 Dec 2026 (relief-0.7).
@@ -39,7 +40,7 @@ from . import places  # noqa: E402
 PROGRAM = "relief"
 NAME = "Relief"
 SITE = "https://relief.theintelligence.company"
-METHOD = "relief-0.14"  # 0.2: RL-IND-1/2 (16 Nov 2026); 0.3: HAPI and ReliefWeb lanes, RL-IND-3/4 (18 Nov);
+METHOD = "relief-0.15"  # 0.2: RL-IND-1/2 (16 Nov 2026); 0.3: HAPI and ReliefWeb lanes, RL-IND-3/4 (18 Nov);
 #                        0.4: regional and global IFRC appeals placed by their emergency's countries (26 Nov);
 #                        0.5: RL-IND-1 counts emergencies, not appeals; anticipatory allocations tagged; an appeal
 #                        whose GO country is missing or contradicted by its name is placed by its code (9 Dec);
@@ -454,11 +455,27 @@ def _month_text(m: str) -> str:
 
 def fp_title(r: dict) -> str:
     fp = r["food_prices"]
+    if fp.get("held"):
+        return f"Food prices, {_name(r['country'])}: change held back for {_month_text(fp['month'])}"
     return f"Food prices, {_name(r['country'])}: {fp['change']:+.0%} in {_month_text(fp['month'])}"
+
+
+def held_text(fp: dict) -> str:
+    """What a held-back food price record says instead of a change."""
+    q = fp["held"]["median_ratio"]
+    n = f"{q:.0f} times" if q >= 1 else f"{q:.0%} of"
+    return (f"In WFP's file the median food costs {n} what it did the month before. A move that large in at least half "
+            "of the foods at once is more likely a new unit or currency in the file than a change in prices, so Relief gives no change "
+            "and does not mark the country.")
 
 
 def fp_summary(r: dict) -> str:
     fp = r["food_prices"]
+    if fp.get("held"):
+        return (f"WFP's market monitoring prices {fp['series']} retail food series in {_name(r['country'])} in both "
+                f"{_month_text(fp['prior_month'])} and {_month_text(fp['month'])}, its latest pair of months. "
+                f"{held_text(fp)} Prices are in local currency"
+                + (f" ({', '.join(fp['currencies'])})." if fp.get("currencies") else "."))
     bits = [f"WFP's market monitoring prices {fp['series']} retail food series in {_name(r['country'])} in both "
             f"{_month_text(fp['prior_month'])} and {_month_text(fp['month'])}, its latest pair of months. The median "
             f"change in their national price (the median across the markets priced in both months) is "
