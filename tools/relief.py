@@ -157,13 +157,14 @@ def _lane_ecdc(raw_dir, now, getter, keys, previous=None, full_read_at=None):
 
 
 def _hapi_pages(url_t, raw_dir, getter, headers, max_pages=10, **fmt):
-    """Follow HAPI's offset paging (10,000 rows a call), about one call a second as HAPI asks."""
+    """Follow HAPI's offset paging (10,000 rows a call), about one call a second as HAPI asks. A page that meets a
+    passing server error is tried again (fetch.RETRY_WAITS), because one failed page would lose the whole read."""
     rows, recs = [], []
     for page in range(max_pages):
         if getter is None:
             time.sleep(1.1)
         body, rec = fetch.fetch("hdx-hapi", url_t.format(offset=10000 * page, **fmt), raw_dir, "json", timeout=120,
-                                getter=getter, gz=True, headers=headers)
+                                getter=getter, gz=True, headers=headers, waits=fetch.RETRY_WAITS)
         recs.append(rec)
         got = hapi.parse(body)
         rows += got
@@ -223,7 +224,8 @@ def _lane_foodprices(raw_dir, now, getter, keys, previous=None):
         if getter is None:
             time.sleep(1.1)
         body, rec = fetch.fetch("hdx-hapi", foodprices.RESOURCE_URL.format(id=urllib.parse.quote(rid, safe="")),
-                                raw_dir, "json", timeout=60, getter=getter, gz=True, headers=headers)
+                                raw_dir, "json", timeout=60, getter=getter, gz=True, headers=headers,
+                                waits=fetch.RETRY_WAITS)
         recs.append(rec)
         resources += hapi.parse(body)
     licences, checked = {}, {}
