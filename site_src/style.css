@@ -78,6 +78,7 @@ body {
 .tic-reading a { color: var(--link); text-decoration: underline; text-underline-offset: 2px; }
 .tic-reading a b { font-weight: 600; }
 .nw { white-space: nowrap; }
+.totals { margin: 0 0 18px; }
 /* The map (map.js). Shading is one hue, light to dark as less of the plans is funded; on a dark page the steps
    run the other way, so the least funded still stands furthest from the page. The dot is the one other hue. */
 #map-card { --mp-none: #eceeed; --mp-edge: var(--panel); --mp-1: #9dc8f7; --mp-2: #519ced; --mp-3: #1b64be; --mp-4: #0a2f63; --mp-dot: #e8590c; }
@@ -85,6 +86,7 @@ body {
   #map-card { --mp-none: #25323a; --mp-1: #1757ac; --mp-2: #338ced; --mp-3: #84b9f3; --mp-4: #e3effe; --mp-dot: #f47230; }
 }
 .mp { position: relative; }
+.mp:empty { aspect-ratio: 1000 / 437.4; min-height: 262px; }
 .mp-legend { list-style: none; display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0 0 10px; padding: 0; color: var(--muted); }
 .mp-legend li { display: inline-flex; align-items: center; gap: 6px; }
 .mp-sw { display: inline-block; width: 14px; height: 14px; border-radius: 3px; border: 1px solid var(--border); background: var(--mp-none); }
