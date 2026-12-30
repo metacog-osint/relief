@@ -19,7 +19,7 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "doctrine" / "kit" / "python"))
 sys.path.insert(0, str(ROOT / "tests"))
 
-from relief import methodpage  # noqa: E402
+from relief import marks, methodpage  # noqa: E402
 from test_relief import KEYS, NOW, getter  # noqa: E402
 
 _spec = importlib.util.spec_from_file_location("relief_cli_page", ROOT / "tools" / "relief.py")
@@ -204,8 +204,18 @@ class BuiltPage(unittest.TestCase):
                 self.assertIn(i["record"], ("disaster", "country"), i["id"])
             seen.add(i["unusual"])
         self.assertGreater(len(seen - {None}), 1, "the recorded replies exercise more than one indicator")
-        for ind in INDICATORS:
-            self.assertIn(f'"{ind}"', self.app)
+        self.assertEqual(set(marks.SECTION), INDICATORS)
+        self.assertEqual({m["id"] for m in page["marked"]},
+                         {i["id"] for i in page["items"] if i["unusual"] and i["in_feed"]}, "the first tab lists every mark")
+        ids = {a["id"] for t, a in outline(self.index).tags if "id" in a}
+        for m in page["marked"] + page["reading"]:
+            self.assertIn(m["section"], ids)
+
+    def test_the_map_comes_before_the_figures_and_the_date_under_the_headline(self):
+        at = [self.index.index(x) for x in ("<h1>", 'id="asof"', 'id="reading"', 'id="map-card"', 'id="tiles"', "data-tic-tabs")]
+        self.assertEqual(at, sorted(at))
+        visible = self.index[self.index.index("<h1>"):]
+        self.assertTrue(visible[:visible.index("DREF")].endswith("Disaster Response Emergency Fund ("))
 
     def test_appeals_past_their_end_date_are_said_on_the_tile_that_leaves_them_out(self):
         self.assertIn("more are marked active but past their end date, and not counted", self.app)

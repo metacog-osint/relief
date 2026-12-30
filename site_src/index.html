@@ -48,8 +48,9 @@
   <noscript><p class="noscript">This page needs JavaScript to draw its tables. The feed and source code below work without it.</p></noscript>
   <section class="hero">
     <h1>Where humanitarian appeals and plans are open, how well they are funded, and where WHO is reporting outbreaks.</h1>
-    <p class="lede">Each row is the publisher's own record: an IFRC Emergency Appeal or DREF allocation, a UN-coordinated
-      plan as OCHA's Financial Tracking Service records it, a disaster ReliefWeb tracks, or a WHO Disease Outbreak News
+    <p class="small muted" id="asof" aria-live="polite">Loading…</p>
+    <p class="lede">Each row is the publisher's own record: an IFRC Emergency Appeal, an allocation from IFRC's
+      Disaster Response Emergency Fund (DREF), a UN-coordinated plan as OCHA's Financial Tracking Service records it, a disaster ReliefWeb tracks, or a WHO Disease Outbreak News
       notice. An appeal or a plan shows where money was asked for, not every place in need.</p>
     <p class="tic-reading" id="reading"></p>
     <p class="small muted caveat">"<a href="https://theintelligence.company/glossary/#unusual" title="Anomaly: unusual against the place's own past (its baseline)">Unusual</a>" here means unusual against the place's own past, never a warning, and a
@@ -101,8 +102,6 @@
       </dl>
       <p class="small">More terms: the <a href="https://theintelligence.company/glossary/">plain-language glossary</a>.</p>
     </details>
-    <p class="small muted" id="asof" aria-live="polite">Loading…</p>
-    <div class="tiles tic-tiles" id="tiles" aria-live="polite"></div>
   </section>
 
   <section class="card" id="map-card" aria-labelledby="map-h" hidden>
@@ -128,8 +127,22 @@
     <p class="small muted" id="map-note"></p>
   </section>
 
+  <section class="totals" aria-label="Totals">
+    <div class="tiles tic-tiles" id="tiles" aria-live="polite"></div>
+  </section>
+
   <div data-tic-tabs>
   <div id="sec-unusual" data-tab-label="Unusual">
+  <section class="card" aria-labelledby="mk-h">
+    <div class="card-head"><h2 id="mk-h">Everything marked unusual in this collection</h2>
+      <p class="muted small">Each record that meets one of Relief's six rules, newest first. The date is the publisher's own date
+        for the record or its file. The rules measure different things, so the rows are not ranked against each
+        other. <a href="doctrine/validation.html">How the rules perform</a> says how often they mark something, and how
+        often chance alone would.</p></div>
+    <p id="marked-none" hidden>Nothing is marked unusual in this collection.</p>
+    <div class="scroll" id="marked-box"><table id="marked" data-tic-fold></table></div>
+  </section>
+
   <section class="card" aria-labelledby="un-h">
     <div class="card-head"><h2 id="un-h" title="Unusual for the place (indicator RL-IND-1)">Countries with more IFRC appeals than usual</h2>
       <p class="muted small">Countries where an emergency drew its first IFRC appeal in the last 90 days, ranked by how unlikely that many
@@ -199,6 +212,7 @@
         Early in a year, a plan for the year before stays here, marked with its year, until the new one is listed.
         Read through the HDX Humanitarian API; CC BY-IGO 3.0, shares and changes added by Relief.</p></div>
     <div class="scroll"><table id="plans" data-tic-fold data-tic-fold-find></table></div>
+    <p class="small muted" id="plan-asof"></p>
     <p class="small muted" id="plan-unpriced"></p>
     <p class="small muted" id="plan-gap"></p>
   </section>

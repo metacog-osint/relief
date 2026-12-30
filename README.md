@@ -1,5 +1,9 @@
 # Relief
 
+**[relief.theintelligence.company](https://relief.theintelligence.company/)**
+
+[![A map of the countries with UN-coordinated plans, shaded by how much is funded, with dots where WHO reported outbreaks](site_src/og-card.png)](https://relief.theintelligence.company/)
+
 Part of The Intelligence Company's suite of public monitoring programs. It reads seven publishers' own records:
 
 - **IFRC appeals** (IFRC GO): Emergency Appeals and DREF allocations, with how much is funded and how unusual
@@ -29,12 +33,16 @@ python tools/relief.py collect && python tools/relief.py build && python tools/r
 python -m unittest discover -s tests
 ```
 
+The tests run offline on cut-down recorded replies, and a feed linter checks every item before the site is published.
+
 Python 3.12, standard library only. Three lanes need a key in the environment: `HDX_HAPI_APP_IDENTIFIER` (the two HDX HAPI lanes)
 and `RELIEFWEB_APPNAME` (ReliefWeb's pre-approved appname). Without one, that lane fails and the others run.
 
 Sources and terms: IFRC GO (non-commercial use with credit; the data bank is not redistributed), WHO (extracts
 for research with acknowledgement; no notice text is kept), OCHA FTS and HPC via HDX HAPI (CC BY-IGO 3.0, each
-dataset's licence read every run), INFORM Severity via HDX (CC BY 4.0; credit INFORM and ACAPS) and ReliefWeb (no redistribution: counts, ids, dates and links only). IPC
+dataset's licence read every run), WFP food prices via HDX HAPI (CC BY-IGO 3.0; credit WFP; national medians
+and changes only, not the market prices), INFORM Severity via HDX (CC BY 4.0; credit INFORM and ACAPS), ECDC (CC BY
+4.0; credit ECDC; titles, status, dates and links only) and ReliefWeb (no redistribution: counts, ids, dates and links only). IPC
 food-security figures are not read while IPC's terms are under review. The feed's own text is CC BY 4.0; the code's licence is below.
 
 ## Licence

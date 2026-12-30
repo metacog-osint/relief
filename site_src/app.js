@@ -111,7 +111,7 @@
       ["Funded, of " + chfShort(req) + " asked in current Emergency Appeals", pct(req ? fund / req : null)],
       ["WHO notices, last 12 months", num(notices.length)],
       ["Funded, of " + usd(pr) + " required by " + (mixedYears() ? "each country's latest UN-coordinated plans" : "UN-coordinated plans this year"), pct(pr ? pf / pr : null),
-        "Leaves out what regional plans require for a whole region without naming a country's share"],
+        (fundingDay() ? "OCHA's file of " + fundingDay() + ". " : "") + "Leaves out what regional plans require for a whole region without naming a country's share"],
       ["Disasters ReliefWeb tracks now", num(disasters.length)]
     ].map(function (t) {
       return '<div class="tile"><span class="k">' + esc(t[0]) + '</span><span class="v">' + esc(t[1]) + "</span>" +
@@ -119,40 +119,23 @@
     }).join("");
   }
 
-  // One sentence from this collection: what is unusual against the place's own past, by indicator, from each
-  // item's own `unusual` field (set at build from relief/feed.py's rule). Each part links to its section.
+  // What this collection marks as unusual, one sentence for each rule that was met, naming its countries. The text
+  // and the list under the first tab are written at build by relief/marks.py from relief/feed.py's rules.
   function reading() {
-    var c1 = {}, n2 = 0, n3 = 0, d4 = 0, c4 = 0, n5 = 0, n6 = 0;
-    S.items.forEach(function (i) {
-      if (!i.unusual || i.in_feed === false) { return; }
-      if (i.unusual === "RL-IND-1") { c1[i.country] = true; }
-      else if (i.unusual === "RL-IND-2") { n2 += 1; }
-      else if (i.unusual === "RL-IND-3") { n3 += 1; }
-      else if (i.unusual === "RL-IND-4") { if (i.record === "country") { c4 += 1; } else { d4 += 1; } }
-      else if (i.unusual === "RL-IND-5") { n5 += 1; }
-      else if (i.unusual === "RL-IND-6") { n6 += 1; }
-    });
-    var n1 = Object.keys(c1).length, parts = [];
-    function part(sec, n, text) { parts.push('<a href="#' + sec + '"><b>' + esc(num(n)) + "</b> " + esc(text) + "</a>"); }
-    if (n1) { part("sec-unusual", n1, (n1 === 1 ? "country has" : "countries have") + " more new IFRC emergencies than usual"); }
-    if (n2) { part("sec-outbreaks", n2, "WHO " + (n2 === 1 ? "notice" : "notices") + " from the last 12 months " + (n2 === 1 ? "names" : "name") + " a country for the first time in two years"); }
-    if (n3) { part("sec-plans", n3, "UN " + (n3 === 1 ? "plan has" : "plans have") + " at least 25% more people in need than " + (mixedYears() ? "the plan for the year before" : "last year")); }
-    if (d4 || c4) {
-      parts.push('<a href="#sec-disasters">ReliefWeb\'s reporting is far above its own average on ' +
-        [d4 ? "<b>" + esc(num(d4)) + "</b> " + (d4 === 1 ? "disaster" : "disasters") : "", c4 ? "<b>" + esc(num(c4)) + "</b> " + (c4 === 1 ? "country" : "countries") : ""]
-          .filter(Boolean).join(" and ") + "</a>");
-    }
-    if (n6) { part("sec-severity", n6, (n6 === 1 ? "country's INFORM Severity score is above its" : "countries' INFORM Severity scores are above their") + " past year's highest"); }
-    if (n5) { part("sec-food", n5, (n5 === 1 ? "country's" : "countries'") + " food prices rose at least 10% in a month"); }
-    var text;
-    if (!parts.length) {
-      text = "Nothing is unusual against its place's own past in this collection.";
-    } else {
-      text = "Unusual against the place's own past in this collection: " +
-        (parts.length > 1 ? parts.slice(0, -1).join(", ") + " and " + parts[parts.length - 1] : parts[0]) +
-        (n1 ? "." : '; <a href="#sec-unusual">no country</a> has more new IFRC emergencies than usual.');
-    }
-    document.getElementById("reading").innerHTML = '<span class="tic-reading-k">Today’s reading</span>' + text;
+    document.getElementById("reading").innerHTML = '<span class="tic-reading-k">Today’s reading</span>' +
+      (S.reading || []).map(function (r) { return '<a href="#' + esc(r.section) + '">' + esc(r.text) + "</a>"; }).join(" ");
+  }
+
+  function markedTable() {
+    var rows = S.marked || [];
+    document.getElementById("marked-none").hidden = rows.length > 0;
+    document.getElementById("marked-box").hidden = !rows.length;
+    document.getElementById("marked").innerHTML = rows.length ? "<thead><tr><th scope='col' title='The publisher&#39;s own date for the record or its file'>Date</th>" +
+      "<th scope='col'>Country</th><th scope='col'>What was measured</th><th scope='col'>Source</th></tr></thead><tbody>" + rows.map(function (m) {
+        var ccs = m.countries.map(cname), where = ccs.slice(0, 3).join(", ") + (ccs.length > 3 ? " and " + (ccs.length - 3) + " more" : "");
+        return '<tr><td class="nw">' + esc(day(m.day) || "–") + "</td><td>" + esc(where || "no country stated") + "</td><td>" + esc(m.what) +
+          ' <a class="nw" href="#' + esc(m.row ? m.id : m.section) + '">See the row</a></td><td>' + link(m.url, m.source) + "</td></tr>";
+      }).join("") + "</tbody>" : "";
   }
 
   function unusual() {
@@ -229,6 +212,11 @@
   // In January a plan for the year before stays until its successor is listed (relief/hapi.py), so a sum can hold both.
   function mixedYears() { return plans.some(function (p) { return p.carried; }); }
 
+  // The date of the OCHA file the funding figures come from. FTS's live pages move on between files.
+  function fundingDay() {
+    return plans.map(function (p) { return day((p.funding_source || {}).updated); }).sort().pop() || "";
+  }
+
   // Plans FTS lists for a country with no required amount for that country alone (relief/hapi.py `without_amount`).
   function unpriced() { return ((S.extra || {}).hapi || {}).without_amount || []; }
 
@@ -247,6 +235,8 @@
     var by = {};
     unpriced().forEach(function (p) { (by[p.country] = by[p.country] || []).push((p.appeal_name || p.appeal_code) + ", " + usd(p.funding_usd) + " funded"); });
     var names = Object.keys(by).sort(function (x, y) { return cname(x) < cname(y) ? -1 : 1; });
+    document.getElementById("plan-asof").textContent = fundingDay() ?
+      "The funding figures come from OCHA's file dated " + fundingDay() + ". OCHA's live Financial Tracking Service can show newer amounts." : "";
     document.getElementById("plan-unpriced").textContent = names.length ?
       "Not shown above: " + plural(names.length, "country is", "countries are") + " in a plan that states no required amount for the country alone, so no funded share can be given. " +
       names.map(function (c) { return cname(c) + " (" + by[c].join("; ") + ")"; }).join("; ") + "." : "";
@@ -329,14 +319,16 @@
           esc(sv.past_max.toFixed(1)) + ' <span class="muted small">(' + esc(sv.past_months) + " months)</span>";
         return '<tr id="' + esc(r.id) + '"><td>' + esc(cname(r.country)) + "</td><td class='small'>" + esc((r.crisis || {}).name || "") + "</td><td>" +
           esc(monthText(sv.month)) + "</td><td>" + (isHit ? '<span class="badge badge-warn">' : "<span>") + esc(sv.score.toFixed(1)) +
-          (sv.category_name ? ' <span class="small">' + esc(sv.category_name) + "</span>" : "") + "</span></td><td>" + hi + "</td><td>" +
+          (sv.category_name ? ' <span class="small">' + esc(sv.category_name) + "</span>" : "") + "</span>" +
+          // a rise is often 0.1 while ACAPS calls the trend stable, so a marked row says both (relief/marks.py rise)
+          (isHit ? ' <span class="muted small nw">up ' + esc((sv.score - sv.past_max).toFixed(1)) + (sv.trend ? ", ACAPS trend " + esc(sv.trend.toLowerCase()) : "") + "</span>" : "") + "</td><td>" + hi + "</td><td>" +
           esc(sv.trend || "") + "</td><td>" + checked("index") + "</td></tr>";
       }, 80);
   }
 
   // The map above the sections: what each country's UN-coordinated plans require and have had funded, summed
   // over its plans, and the WHO notices naming it. Drawn once the outlines (data/world.json) have loaded.
-  var WORLD = null;
+  var WORLD = null, NO_MAP = false;
   function mapData() {
     var p = {}, w = {}, u = {};
     unpriced().forEach(function (x) { (u[x.country] = u[x.country] || []).push({ name: x.appeal_name || x.appeal_code, fund: x.funding_usd }); });
@@ -355,12 +347,13 @@
     return { names: NAMES, plans: p, unpriced: u, notices: w, usd: usd, day: day, mixed: mixedYears() };
   }
   function drawMap() {
+    // The card opens with the data and holds the map's height, so the figures under it stay put when it is drawn.
+    document.getElementById("map-card").hidden = NO_MAP;
     if (!WORLD || !window.ReliefMap) { return; }
     var d = mapData(), on = {};
     WORLD.countries.forEach(function (c) { on[c.cc] = true; });
     var off = Object.keys(d.plans).concat(Object.keys(d.unpriced), Object.keys(d.notices)).filter(function (cc, i, a) { return !on[cc] && a.indexOf(cc) === i; });
     var noPlace = notices.filter(function (n) { return !(n.countries || []).length; }).length;
-    document.getElementById("map-card").hidden = false;
     window.ReliefMap.draw(document.getElementById("map"), WORLD, d);
     document.getElementById("map-note").textContent =
       (noPlace ? plural(noPlace, "WHO notice names", "WHO notices name") + " no single country and " + (noPlace === 1 ? "is" : "are") + " not on the map. " : "") +
@@ -402,7 +395,7 @@
   }
 
   function render() {
-    tiles(); reading(); drawMap(); unusual(); funding(); whoTable(); ecdcTable(); planTable(); rwTables(); foodTable(); severityTable(); applyFilters(); lanes();
+    tiles(); reading(); markedTable(); drawMap(); unusual(); funding(); whoTable(); ecdcTable(); planTable(); rwTables(); foodTable(); severityTable(); applyFilters(); lanes();
     document.getElementById("asof").textContent = "Collected " + when(S.generated_at) + " · method " + S.method_version;
     if (location.hash) { var el = document.getElementById(location.hash.slice(1)); if (el) { el.scrollIntoView(); } }
   }
@@ -424,7 +417,7 @@
     render();
     // The map is an extra: if its outlines do not load, the page is whole without it.
     fetch("data/world.json").then(function (r) { return r.json(); }).then(function (w) { WORLD = w; drawMap(); })
-      .catch(function () { /* no map */ });
+      .catch(function () { NO_MAP = true; drawMap(); });
   }).catch(function (e) {
     document.getElementById("asof").textContent = "Could not load the data: " + e;
   });

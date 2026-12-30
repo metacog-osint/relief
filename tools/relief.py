@@ -31,8 +31,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "doctrine" / "kit" / "python"))
 
-from relief import (archive, ecdc, feed, fetch, foodprices, hapi, ifrc, methodpage, reliefweb, severity,  # noqa: E402
-                    who_don, worldmap)
+from relief import (archive, ecdc, feed, fetch, foodprices, hapi, ifrc, marks, methodpage, reliefweb,  # noqa: E402
+                    severity, who_don, worldmap)
 from tic_doctrine import contract, registers  # noqa: E402
 from tic_doctrine.lint import check_header  # noqa: E402
 
@@ -374,7 +374,9 @@ def page_data(snap: dict, records: list[dict], feed_doc: dict) -> dict:
                  | {c["country"] for c in ((snap.get("extra") or {}).get("reliefweb") or {}).get("countries") or []}
                  | {p["country"] for p in ((snap.get("extra") or {}).get("hapi") or {}).get("without_amount") or []}
                  | set(((snap.get("extra") or {}).get("foodprices") or {}).get("national_average_only") or []))
+    marked = marks.build([r for r in records if not r.get("past_end_date")], snap["generated_at"])
     return {"generated_at": snap["generated_at"], "method_version": snap["method_version"], "name": feed.NAME,
+            "marked": marked, "reading": marks.reading(marked, snap["generated_at"]),
             "lanes": {k: {**{kk: vv for kk, vv in v.items() if kk != "fetches"},
                           **({"error_text": feed.error_text(v["error"])} if v.get("error") else {})}
                       for k, v in snap["lanes"].items()},
