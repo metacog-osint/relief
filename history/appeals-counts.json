@@ -1,6 +1,6 @@
 {
- "appeals": 1343,
- "as_of": "2026-12-30T18:21:32Z",
+ "appeals": 1344,
+ "as_of": "2026-12-30T18:39:49Z",
  "by_country_start_year": {
   "AF": {
    "2018": 1,
@@ -1141,6 +1141,9 @@
   },
   "ZA": {
    "2019": 1
+  },
+  "none": {
+   "2024": 1
   }
  },
  "what": "IFRC appeals Relief read this run (every Active one, and every one started in the last ten years), counted by country (ISO alpha-2) and start year. Regional and global appeals (an IFRC code with no country in it) are counted apart, under the country GO records them under, because that country is not the place they serve. Counts only: the records are not here."
