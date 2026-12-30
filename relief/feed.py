@@ -39,7 +39,7 @@ from . import places  # noqa: E402
 PROGRAM = "relief"
 NAME = "Relief"
 SITE = "https://relief.theintelligence.company"
-METHOD = "relief-0.12"  # 0.2: RL-IND-1/2 (16 Nov 2026); 0.3: HAPI and ReliefWeb lanes, RL-IND-3/4 (18 Nov);
+METHOD = "relief-0.13"  # 0.2: RL-IND-1/2 (16 Nov 2026); 0.3: HAPI and ReliefWeb lanes, RL-IND-3/4 (18 Nov);
 #                        0.4: regional and global IFRC appeals placed by their emergency's countries (26 Nov);
 #                        0.5: RL-IND-1 counts emergencies, not appeals; anticipatory allocations tagged; an appeal
 #                        whose GO country is missing or contradicted by its name is placed by its code (9 Dec);
@@ -863,7 +863,29 @@ def _day_only(ts: str | None) -> str | None:
     return ts[:10] if ts else None
 
 
-def health(lanes: dict, records: list[dict]) -> dict:
+def error_text(error: str) -> str:
+    """A failed source's recorded error in plain words, for the page. The feed's health record keeps the original."""
+    code = re.search(r"HTTP Error (\d{3})", error)
+    if code:
+        n = int(code.group(1))
+        if n == 429:
+            return "the publisher's server asked for fewer requests"
+        if n in (401, 403):
+            return "the publisher's server refused the request"
+        if n in (404, 410):
+            return "the publisher's address was not found"
+        return "the publisher's server returned an error"
+    if re.search(r"(?i)time(d )?out", error):
+        return "the publisher's server did not answer in time"
+    if "is not set" in error:
+        return "the access key for this source was not available"
+    if error.startswith(("URLError", "ConnectionError", "ConnectionResetError", "RemoteDisconnected", "OSError",
+                         "SSLError", "IncompleteRead")):
+        return "the publisher's server could not be reached"
+    return "the publisher's reply was not in the expected form"
+
+
+def health(lanes: dict, records: list[dict], extra: dict | None = None) -> dict:
     """Per-source health, keyed by the source id the items carry (the key the kit's history log and COP read),
     in Cordon's, Headwind's and Undertow's shape. State is "up" when the lane was read on its last run and
     "failing" when not; its last good items stay in the feed."""
@@ -889,6 +911,9 @@ def health(lanes: dict, records: list[dict]) -> dict:
                       else "not read; no earlier copy, so no items")
         else:
             detail = "not run yet"
+        covers = ((extra or {}).get(lane) or {}).get("coverage")
+        if covers and (ok or st.get("from_previous")):
+            detail += f"; covers {covers}"
         out[src["id"]] = {
             "state": "up" if ok else "failing",
             "last_ok": st.get("fetched_at"),

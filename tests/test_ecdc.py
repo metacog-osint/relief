@@ -10,7 +10,7 @@ import shutil
 import sys
 import tempfile
 import unittest
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -20,7 +20,7 @@ sys.path.insert(0, str(ROOT / "tests"))
 
 from relief import ecdc, feed  # noqa: E402
 from test_relief import KEYS, NOW, getter  # noqa: E402
-from tic_doctrine import contract, registers  # noqa: E402
+from tic_doctrine import contract, history, registers  # noqa: E402
 
 _spec = importlib.util.spec_from_file_location("relief_cli_ecdc", ROOT / "tools" / "relief.py")
 cli = importlib.util.module_from_spec(_spec)
@@ -237,6 +237,89 @@ class Lane(unittest.TestCase):
                          (False, False, 13, 2), "a page that adds nothing new ends the read")
         self.assertEqual(len(snap["records"]["ecdc"]), 12)
         self.assertTrue(all(r["event_type"] == "Outbreaks" for r in snap["records"]["ecdc"]))
+
+    def _reader(self, body):
+        return lambda url, timeout: body if "ecdc.europa.eu" in url else getter(url, timeout)
+
+    # A full reading: 24 events, half of them no longer active; and a short one: four of the active events, one with
+    # a newer update, one event not seen before, and entries of another type.
+    FULL = [card(f"2026-eip-{i:05d}", f"2026-{10 - i % 6:02d}-{1 + i:02d}", f"Event {i} - Chad - 2026",
+                 status="Active" if i % 2 else None) for i in range(24)]
+    SHORT = ([card(f"2026-eip-{i:05d}", f"2026-{10 - i % 6:02d}-{1 + i:02d}", f"Event {i} - Chad - 2026")
+              for i in (1, 3, 5)]
+             + [card("2026-eip-00007", "2026-11-14", "Event 7 - Chad and Niger - 2026"),
+                card("2026-eip-00099", "2026-11-15", "Event 99 - Kenya - 2026")]
+             + [card(f"2023-irv-{i:05d}", "2026-11-10", f"Respiratory overview, week {i}")
+                .replace(">Outbreaks<", ">Periodic monitoring<") for i in range(20)])
+
+    def _run(self, cards, now, total=None, only=("ecdc",)):
+        snap = cli.collect(self.tmp, getter=self._reader(page(cards, total)), now=now, keys=KEYS,
+                           only=list(only) if only else None)
+        cli.build_site(self.tmp)
+        doc = json.loads((self.tmp / "site" / "data" / "feed.geojson").read_text(encoding="utf-8"))
+        lines = history.run(doc, self.tmp / "history", datetime.fromisoformat(now.replace("Z", "+00:00")),
+                            doc.get("health"), fill=True)
+        return snap, doc, lines
+
+    def test_a_short_read_after_a_full_one_ends_nothing(self):
+        self._run(self.FULL, NOW, only=None)
+        later = [NOW.replace("2026-11-16", f"2026-11-{d}") for d in (17, 18)]
+        for n, at in enumerate(later):
+            snap, doc, lines = self._run(self.SHORT, at, total=680)
+            ex = snap["extra"]["ecdc"]
+            self.assertEqual((ex["filter_applied"], ex["list"], ex["full_read_at"], ex["published"]),
+                             (False, "kept", NOW, 25))
+            self.assertEqual([x for x in lines if x["change"] == "ended"], [])
+            self.assertEqual(len([x for x in lines if x["change"] == "new"]), 0 if n else 1)
+            by = {r["event_id"]: r for r in snap["records"]["ecdc"]}
+            r = by["2026-eip-00007"]
+            self.assertEqual((r["latest_update_day"], r["updates"], r["countries"]), ("2026-11-14", 2, ["TD", "NE"]),
+                             "the newer update is counted once, however often it is read")
+            self.assertLess(r["first_update_day"], "2026-11-14")
+            self.assertIsNone(by["2026-eip-00002"]["status"])
+            detail = doc["health"]["ecdc-events"]["detail"]
+            self.assertIn("full 12-month list as read on 16 Nov 2026", detail)
+            self.assertIn("active events only, back to", detail)
+        self.assertEqual(cli.check_all(self.tmp), [])
+
+    def test_kept_events_leave_after_a_year(self):
+        self._run(self.FULL, NOW)
+        snap, _, _ = self._run(self.SHORT, "2027-09-20T12:00:00Z", total=680)
+        days = [r["latest_update_day"] for r in snap["records"]["ecdc"]]
+        self.assertGreaterEqual(min(days), "2026-09-20")
+        self.assertLess(len(days), 25)
+        self.assertEqual(snap["extra"]["ecdc"]["published"], len(days))
+
+    def test_a_full_read_replaces_the_kept_list(self):
+        self._run(self.FULL, NOW)
+        self._run(self.SHORT, NOW.replace("2026-11-16", "2026-11-17"), total=680)
+        at = NOW.replace("2026-11-16", "2026-11-18")
+        snap, doc, _ = self._run(self.FULL[:22], at)
+        ex = snap["extra"]["ecdc"]
+        self.assertEqual((ex["list"], ex["full_read_at"], ex["published"]), ("full", at, 22))
+        self.assertIn("every outbreak ECDC has updated", doc["health"]["ecdc-events"]["detail"])
+
+    def test_a_full_read_may_stop_at_the_window_edge(self):
+        cards = self.FULL + [card("2020-eip-00001", "2025-01-02", "Old event - Chad")]
+        snap, _, _ = self._run(cards, NOW, total=680)
+        ex = snap["extra"]["ecdc"]
+        self.assertEqual((ex["read_complete"], ex["list"]), (False, "full"))
+
+    def test_a_short_read_alone_says_what_it_covers(self):
+        snap, doc, _ = self._run(self.SHORT, NOW, total=680)
+        ex = snap["extra"]["ecdc"]
+        self.assertEqual((ex["list"], ex["published"]), ("short", 5))
+        self.assertTrue(ex["coverage"].startswith("active events only, back to "))
+        self.assertIn(ex["coverage"], doc["health"]["ecdc-events"]["detail"])
+        # and a second short read has no full list to keep
+        snap, _, _ = self._run(self.SHORT[1:], NOW.replace("2026-11-16", "2026-11-17"), total=680)
+        self.assertEqual((snap["extra"]["ecdc"]["list"], len(snap["records"]["ecdc"])), ("short", 4))
+
+    def test_a_snapshot_from_before_0_13_keeps_its_full_list(self):
+        lane = {"fetched_at": NOW}
+        self.assertEqual(cli._ecdc_full_read_at({"filter_applied": True}, lane), NOW)
+        self.assertIsNone(cli._ecdc_full_read_at({"filter_applied": False}, lane))
+        self.assertIsNone(cli._ecdc_full_read_at({"filter_applied": True, "full_read_at": None}, lane))
 
     def test_short_read_fails_the_lane(self):
         def short(url, timeout):

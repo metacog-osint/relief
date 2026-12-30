@@ -11,6 +11,7 @@ country's own record.
 from __future__ import annotations
 
 import json
+import re
 from datetime import date, datetime, timedelta
 
 from . import places
@@ -21,6 +22,9 @@ PAGES = 2
 ITEM_PAGE = "https://www.who.int/emergencies/disease-outbreak-news/item/{slug}"
 PUBLISH_DAYS = 365
 LOOKBACK_DAYS = 730
+# WHO posts a yearly account of its own surveillance work in the same series ("WHO's Global Public Health
+# Intelligence Activities – 2025"). It reports no outbreak, so it is kept in the archive and not published.
+ACTIVITY_REPORT = re.compile(r"(?i)\bpublic health intelligence activities\b")
 
 
 def parse_page(body: bytes) -> list[dict]:
@@ -81,7 +85,10 @@ def build(values: list[dict], today: date) -> tuple[list[dict], dict]:
     oldest = min((r["published_day"] for r in uniq if r["published_day"]), default=None)
     cutoff = (today - timedelta(days=PUBLISH_DAYS)).isoformat()
     out = []
+    reports = [r for r in uniq if ACTIVITY_REPORT.search(r["title"])]
     for r in uniq:
+        if r in reports:
+            continue
         if not r["published_day"] or r["published_day"] < cutoff:
             continue
         d = date.fromisoformat(r["published_day"])
@@ -96,6 +103,7 @@ def build(values: list[dict], today: date) -> tuple[list[dict], dict]:
         out.append(r)
     parsed = [r for r in out if r["place"]]
     extra = {"read": len(uniq), "published": len(out), "oldest_read": oldest,
+             "activity_reports_left_out": len(reports),
              "places_parsed": sum(1 for r in parsed if r["place_parsed"]), "places_stated": len(parsed),
              "unread_places": [r["place"] for r in parsed if not r["place_parsed"]]}
     return out, extra

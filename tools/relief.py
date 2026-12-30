@@ -108,15 +108,19 @@ def _lane_who(raw_dir, now, getter, keys, previous=None):
     return {"records": records, "extra": extra, "archive": who_don.all_records(values)}, recs
 
 
-def _lane_ecdc(raw_dir, now, getter, keys, previous=None):
+def _lane_ecdc(raw_dir, now, getter, keys, previous=None, full_read_at=None):
     """ECDC's public health events listing, type Outbreaks, newest first, page by page until a page reaches past the
     publishing window, a page adds nothing new, ECDC's stated total is read, or MAX_PAGES (about 1 call a second).
 
     ECDC has served some clients its default view for the same address (active events of every type, 25 a page, the
     filter and sort not applied), so the lane keeps only the Outbreaks entries itself and records whether the filter
-    held; when it did not, the read covers active events only and is never complete."""
+    held; when it did not, the read covers active events only and is never complete.
+
+    A read is full when the filter held and it reached ECDC's oldest entry or the publishing window's edge. After a
+    short read the lane keeps the events of the last full one (`previous`, read at `full_read_at`) and lays the newer
+    updates over them; with no full read to keep, it publishes the short one. `extra.list` says which."""
     cutoff = (_today(now) - timedelta(days=ecdc.PUBLISH_DAYS)).isoformat()
-    entries, recs, total, seen = [], [], None, set()
+    entries, recs, total, seen, reached = [], [], None, set(), False
     for page in range(ecdc.MAX_PAGES):
         if page and getter is None:
             time.sleep(1.1)
@@ -128,8 +132,8 @@ def _lane_ecdc(raw_dir, now, getter, keys, previous=None):
         new = [e for e in got if e["url"] not in seen]
         seen.update(e["url"] for e in new)
         entries += new
-        if not new or (total is not None and len(entries) >= total) \
-                or min((e["update_day"] for e in got), default="") < cutoff:
+        reached = bool(got) and min(e["update_day"] for e in got) < cutoff
+        if not new or (total is not None and len(entries) >= total) or reached:
             break
     if len(entries) < ecdc.MIN_ENTRIES:
         raise ValueError(f"ECDC's listing gave only {len(entries)} entries")
@@ -139,8 +143,16 @@ def _lane_ecdc(raw_dir, now, getter, keys, previous=None):
         raise ValueError("ECDC's listing gave no Outbreaks entries")
     complete = filtered and total is not None and len(entries) >= total
     records, extra = ecdc.build(outbreaks, _today(now), complete)
+    if filtered and (complete or reached):
+        extra.update({"list": "full", "full_read_at": now})
+    elif full_read_at and previous:
+        records, counts = ecdc.overlay(previous, outbreaks, _today(now))
+        extra.update({**counts, "list": "kept", "full_read_at": full_read_at})
+    else:
+        extra.update({"list": "short", "full_read_at": None})
     extra.update({"stated_total": total, "filter_applied": filtered, "pages": len(recs),
                   "other_types_left_out": len(entries) - len(outbreaks)})
+    extra["coverage"] = ecdc.coverage(extra)
     return {"records": records, "extra": extra}, recs
 
 
@@ -292,9 +304,17 @@ def _lane_reliefweb(raw_dir, now, getter, keys, previous=None):
 
 
 # Each lane: (raw_dir, now, getter, keys, previous) -> (result, fetch records); previous is the lane's records in
-# the last snapshot.
+# the last snapshot. The ecdc lane also takes the time those records were last read in full.
 LANE_FN = {"ifrc": _lane_ifrc, "who": _lane_who, "hapi": _lane_hapi, "reliefweb": _lane_reliefweb,
            "foodprices": _lane_foodprices, "severity": _lane_severity, "ecdc": _lane_ecdc}
+
+
+def _ecdc_full_read_at(extra: dict, lane: dict) -> str | None:
+    """When the kept ECDC list was last read in full. A snapshot from before relief-0.13 says only that the filter
+    held on that read."""
+    if "full_read_at" in extra:
+        return extra["full_read_at"]
+    return lane.get("fetched_at") if extra.get("filter_applied") else None
 
 
 def collect(root: Path = ROOT, getter=None, only: list[str] | None = None, now: str | None = None,
@@ -313,9 +333,11 @@ def collect(root: Path = ROOT, getter=None, only: list[str] | None = None, now: 
             snap["records"][lane], snap["extra"][lane] = keep()
             snap["lanes"][lane] = {**prev_lane, "from_previous": True} if prev_lane else {"status": "not run"}
             continue
+        more = {"full_read_at": _ecdc_full_read_at((prev.get("extra") or {}).get(lane) or {}, prev_lane)} \
+            if lane == "ecdc" else {}
         try:
             result, recs = LANE_FN[lane](raw_dir, now, getter, keys,
-                                         previous=(prev.get("records") or {}).get(lane) or [])
+                                         previous=(prev.get("records") or {}).get(lane) or [], **more)
             snap["records"][lane] = result["records"]
             snap["extra"][lane] = result["extra"]
             snap["archive"][lane] = result.get("archive") or []
@@ -353,7 +375,9 @@ def page_data(snap: dict, records: list[dict], feed_doc: dict) -> dict:
                  | {p["country"] for p in ((snap.get("extra") or {}).get("hapi") or {}).get("without_amount") or []}
                  | set(((snap.get("extra") or {}).get("foodprices") or {}).get("national_average_only") or []))
     return {"generated_at": snap["generated_at"], "method_version": snap["method_version"], "name": feed.NAME,
-            "lanes": {k: {kk: vv for kk, vv in v.items() if kk != "fetches"} for k, v in snap["lanes"].items()},
+            "lanes": {k: {**{kk: vv for kk, vv in v.items() if kk != "fetches"},
+                          **({"error_text": feed.error_text(v["error"])} if v.get("error") else {})}
+                      for k, v in snap["lanes"].items()},
             "extra": snap.get("extra") or {}, "items": rows,
             "country_names": {c: feed._name(c) for c in ccs}}  # noqa: SLF001
 
@@ -371,7 +395,8 @@ def build_site(root: Path = ROOT, snapshot: dict | None = None) -> dict[str, str
     # date (205 of 366 on 16 Nov 2026), which is IFRC's housekeeping, not a current need. The page lists them all,
     # marked, so nothing is hidden.
     current = [r for r in records if not r.get("past_end_date")]
-    feed_doc = feed.build_feed(current, snap["generated_at"], feed.health(snap.get("lanes") or {}, current))
+    feed_doc = feed.build_feed(current, snap["generated_at"],
+                               feed.health(snap.get("lanes") or {}, current, snap.get("extra") or {}))
 
     def dump(obj) -> str:
         return json.dumps(obj, indent=2, ensure_ascii=False) + "\n"
