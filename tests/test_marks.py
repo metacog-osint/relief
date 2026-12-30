@@ -6,7 +6,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from relief import marks, reliefweb  # noqa: E402
+from relief import foodprices, marks, reliefweb  # noqa: E402
 
 GEN = "2026-12-30T20:00:00Z"
 
@@ -42,14 +42,15 @@ class Marks(unittest.TestCase):
         what = marks.build([severity("BD", 7.0, 6.9)], GEN)[0]["what"]
         self.assertIn("(up 0.1, ACAPS trend stable)", what)
 
-    def test_a_price_rise_of_more_than_double_carries_a_caution(self):
+    def test_a_price_rise_is_marked_and_a_held_back_jump_is_not(self):
         def food(change):
             return {"lane": "foodprices", "key": "fp:MR", "country": "MR", "url": "https://data.humdata.org/x",
                     "source": {"updated": "2026-12-27T10:04:30"},
                     "food_prices": {"month": "2026-11", "prior_month": "2026-10", "change": change, "series": 14}}
-        self.assertIn("median of 900% in November 2026. A rise this large can come from a change of unit",
-                      marks.build([food(9.0)], GEN)[0]["what"])
-        self.assertNotIn("change of unit", marks.build([food(0.2)], GEN)[0]["what"])
+        self.assertIn("median of 20% in November 2026.", marks.build([food(0.2)], GEN)[0]["what"])
+        jump = food(9.0)
+        jump["food_prices"] = foodprices.hold(jump["food_prices"])
+        self.assertEqual(marks.build([jump], GEN), [])
 
     def test_reading_names_countries_and_leaves_out_old_notices(self):
         got = marks.reading(marks.build([who("2026-04-10", IT=0), who("2026-12-20", CN=0), who("2026-12-18", DE=0),

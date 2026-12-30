@@ -280,14 +280,23 @@
 
   // WFP's retail food prices, one row per country: the median month-on-month change of its series in its own latest
   // pair of months. RL-IND-5 (23 Dec 2026), as in relief/feed.py ind5: from 10% to 25% is high, over 25% severe.
-  function level(fp) { return fp.change > 0.25 ? "severe" : fp.change >= 0.10 ? "high" : null; }
+  // A held-back record (relief/foodprices.py hold) has no change, so no level.
+  function level(fp) { return fp.held ? null : fp.change > 0.25 ? "severe" : fp.change >= 0.10 ? "high" : null; }
   function monthText(m) { return m ? new Date(Date.UTC(+m.slice(0, 4), +m.slice(5, 7) - 1, 1)).toLocaleDateString("en-GB", { month: "short", year: "numeric", timeZone: "UTC" }) : ""; }
   function foodTable() {
     var head = "<thead><tr><th scope='col'>Country</th><th scope='col' title='The country&#39;s latest month with a price for at least 3 series in it and the month before'>Month</th>" +
       "<th scope='col' title='Series: one food in one unit and currency, priced in both months'>Series</th>" +
       "<th scope='col' title='Median of the series&#39; month-on-month changes, each over the markets priced in both months'>Median change</th>" +
       "<th scope='col'>Largest rises</th>" + CHECK_TH + "</tr></thead>";
-    var rows = prices.slice().sort(function (x, y) { return y.food_prices.change - x.food_prices.change; });
+    var held = prices.filter(function (r) { return r.food_prices.held; });
+    var hp = document.getElementById("fp-held");
+    hp.hidden = !held.length;
+    hp.innerHTML = held.map(function (r) {
+      var fp = r.food_prices, q = fp.held.median_ratio;
+      return '<span id="' + esc(r.id) + '"><strong>Held back: ' + esc(cname(r.country)) + ", " + esc(monthText(fp.month)) + ".</strong> In WFP's file the median food costs " +
+        esc(q >= 1 ? Math.round(q) + " times" : Math.round(q * 100) + "% of") + " what it did the month before. A move that large in at least half of the foods at once is more likely a new unit or currency in the file than a change in prices, so no change is given.</span>";
+    }).join("<br>");
+    var rows = prices.filter(function (r) { return !r.food_prices.held; }).sort(function (x, y) { return y.food_prices.change - x.food_prices.change; });
     split({ none: "fp-none", box: "fp-box", table: "fp", rest: "fp-rest", sum: "fp-rest-sum", near: "fp-near" },
       head, rows, function (r) { return level(r.food_prices) !== null; }, function (r, isHit) {
         var fp = r.food_prices, lv = level(fp);

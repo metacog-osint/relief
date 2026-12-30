@@ -19,6 +19,7 @@ Part of The Intelligence Company's suite of public monitoring programs. It reads
   each country in the last 7 days against the 12 weeks before.
 - **WFP food prices** (WFP market monitoring, through the HDX Humanitarian API): for each country, the median
   month-on-month change in retail food prices in its latest month, marked high from 10% and severe over 25%.
+  A jump of 5 times or more, or a fall to a fifth, is held back as a likely change of unit or currency in the file.
 - **INFORM Severity** (ACAPS for INFORM, on HDX): each country's monthly INFORM Severity Index score, marked when
   it is at least 6 and higher than any score the country had in the twelve months before.
 

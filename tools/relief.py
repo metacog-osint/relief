@@ -395,6 +395,9 @@ def build_site(root: Path = ROOT, snapshot: dict | None = None) -> dict[str, str
         snapshot = json.loads(snap_path.read_text(encoding="utf-8"))
     snap = snapshot
     records = all_records(snap)
+    for r in records:   # a last good copy can be from before the rule that holds a price jump back
+        if r["lane"] == "foodprices":
+            r["food_prices"] = foodprices.hold(r["food_prices"])
     # The feed (and so COP) carries current appeals only: IFRC keeps many appeals Active long after their end
     # date (205 of 366 on 16 Nov 2026), which is IFRC's housekeeping, not a current need. The page lists them all,
     # marked, so nothing is hidden.
@@ -554,6 +557,9 @@ def check_all(root: Path = ROOT) -> list[str]:
             lane, rec = "foodprices", {"food_prices": p["food_prices"], "country": cc0}
             if p["food_prices"].get("level") != feed.ind5(p["food_prices"]):
                 errs.append(f"{p.get('id')}: food_prices.level does not match the RL-IND-5 thresholds")
+            if foodprices.hold(p["food_prices"]) != p["food_prices"] or \
+                    (p["food_prices"].get("change") is None) != bool(p["food_prices"].get("held")):
+                errs.append(f"{p.get('id')}: a food price jump of {foodprices.HOLD_RATIO:g} times or more must be held back")
         elif p.get("plan") is not None:
             lane, rec = "hapi", {"needs": p.get("needs"), "country": cc0, "year": p["plan"].get("year")}
         elif p.get("reports") is not None:

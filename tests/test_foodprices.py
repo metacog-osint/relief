@@ -96,6 +96,44 @@ class Measure(unittest.TestCase):
         self.assertEqual(foodprices.start_day(date(2027, 2, 1)), "2026-10-01")
 
 
+class Hold(unittest.TestCase):
+    """A jump that means a new unit or currency in the file is held back, for any country and in both directions."""
+
+    def one(self, rises, cc="SDN"):
+        recs, extra = foodprices.build(series(rises, cc=cc), RES, LIC)
+        return recs[0], extra
+
+    def test_a_tenfold_jump_is_held_back_for_any_country(self):
+        for cc, a2 in (("MRT", "MR"), ("SDN", "SD"), ("SYR", "SY")):
+            r, extra = self.one([8.3] + [9.0] * 11 + [11.0, 0.1], cc)
+            fp = r["food_prices"]
+            self.assertEqual((r["country"], fp["change"], fp["largest_rises"], fp["series"]), (a2, None, [], 14))
+            self.assertEqual(fp["held"], {"median_ratio": 10.0, "limit_ratio": 5.0})
+            self.assertEqual(extra["held_back"], [a2])
+            self.assertIsNone(feed.rule("foodprices", r, NOW))
+            self.assertIn("change held back for November 2026", feed.fp_title(r))
+            self.assertIn("costs 10 times what it did", feed.fp_summary(r))
+            self.assertNotIn("%", feed.fp_title(r) + feed.fp_summary(r))
+
+    def test_the_correction_back_down_is_held_too(self):
+        r, _ = self.one([-0.9] * 5)
+        self.assertEqual(r["food_prices"]["held"]["median_ratio"], 0.1)
+        self.assertIn("costs 10% of what it did", feed.fp_summary(r))
+
+    def test_limits(self):
+        for rise, held in ((3.99, False), (4.0, True), (-0.79, False), (-0.81, True), (0.3, False)):
+            self.assertEqual("held" in self.one([rise] * 3)[0]["food_prices"], held, rise)
+
+    def test_one_food_that_jumps_does_not_hold_the_country_or_leave_the_list(self):
+        r, extra = self.one([9.0, 0.12, 0.05, 0.12, 0.01])
+        self.assertEqual((r["food_prices"]["change"], extra["held_back"]), (0.12, []))
+        self.assertEqual(r["food_prices"]["largest_rises"][0]["change"], 9.0)
+
+    def test_holding_twice_changes_nothing(self):
+        fp = self.one([9.0] * 3)[0]["food_prices"]
+        self.assertEqual(foodprices.hold(fp), fp)
+
+
 class Rule(unittest.TestCase):
     def test_hdx_signals_levels(self):
         for ch, level in ((0.0999, None), (0.10, "high"), (0.25, "high"), (0.2501, "severe"), (-0.5, None)):
@@ -149,6 +187,23 @@ class Pipeline(unittest.TestCase):
         path.write_text(json.dumps(doc), encoding="utf-8")
         self.assertTrue(any("RL-IND-5" in e for e in cli.check_all(self.tmp)))
         self.assertTrue(snap["records"]["foodprices"])
+
+    def test_a_last_good_copy_from_before_the_rule_is_held_back_at_build(self):
+        snap = cli.collect(self.tmp, getter=getter, now=NOW, keys=KEYS)
+        r = next(r for r in snap["records"]["foodprices"] if r["country"] == "SD")
+        r["food_prices"].update(change=9.0)
+        cli.build_site(self.tmp, snap)
+        self.assertEqual(cli.check_all(self.tmp), [])
+        path = self.tmp / "site" / "data" / "feed.geojson"
+        doc = json.loads(path.read_text(encoding="utf-8"))
+        p = next(f["properties"] for f in doc["features"] if f["properties"]["id"] == feed.item_id("fp:SD"))
+        self.assertEqual((p["tier"], p["food_prices"]["level"], p["food_prices"]["change"]), ("routine", None, None))
+        page = json.loads((self.tmp / "site" / "data" / "snapshot.json").read_text(encoding="utf-8"))
+        self.assertNotIn(p["id"], [m["id"] for m in page["marked"]])
+        # check fails a jump that was published after all
+        p["food_prices"] = {**p["food_prices"], "change": 9.0, "held": None, "level": "severe"}
+        path.write_text(json.dumps(doc), encoding="utf-8")
+        self.assertTrue(any("must be held back" in e for e in cli.check_all(self.tmp)))
 
     def test_licence_falls_back_to_recorded(self):
         def down(url, timeout):

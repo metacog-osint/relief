@@ -53,8 +53,7 @@ def _entry(r: dict, hit: dict, generated: str) -> tuple[list[str], str | None, s
     if ind == "RL-IND-5":
         fp = r["food_prices"]
         return [r["country"]], updated, (
-            f"Retail food prices rose by a median of {fp['change']:.0%} in {feed._month_text(fp['month'])}."  # noqa: SLF001
-            + (" A rise this large can come from a change of unit in WFP's file." if fp["change"] > 1 else ""))
+            f"Retail food prices rose by a median of {fp['change']:.0%} in {feed._month_text(fp['month'])}.")  # noqa: SLF001
     sv = r["severity"]
     return [r["country"]], sv.get("last_updated") or updated, (
         f"The INFORM Severity score is {sv['score']:.1f}, above the past year's highest of {sv['past_max']:.1f} "
