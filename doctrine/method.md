@@ -1,4 +1,4 @@
-# Method: Relief, relief-0.12
+# Method: Relief, relief-0.13
 
 ## What it measures
 Seven publishers' own records, read each run from their public APIs, HDX and ECDC's listing page (three of them with a key):
@@ -38,7 +38,9 @@ Seven publishers' own records, read each run from their public APIs, HDX and ECD
   countries named, ECDC's status (ECDC marks active events; others show none), the latest and first update dates
   read and the number of updates, and a link to the latest update. ECDC has served some readers its default view
   for the same address (active events of every type, 25 a page); Relief then keeps the Outbreaks entries itself, the
-  read covers active events only, and the snapshot records that the filter did not hold (`filter_applied`).
+  read covers active events only, and the snapshot records that the filter did not hold (`filter_applied`). After
+  such a short read, Relief keeps the events of its last full read, adds the newer updates, and drops an event only
+  when its latest update is more than 365 days old. The page and the feed's health record say what the list covers.
 - **UN-coordinated plans** (OCHA's Financial Tracking Service, through the HDX Humanitarian API). Each plan or
   appeal for each country this year (response plans, flash appeals, regional plans): what it requires and the
   funding reported against it, in US dollars, with last year's plan of the same type for that country. FTS's "Not
@@ -221,6 +223,10 @@ map; UNHCR refugee figures and the INFORM Risk index (both open licences, in HAP
 forbid redistribution).
 
 ## Change log
+- relief-0.13 (30 Dec 2026): a short read of ECDC's listing no longer replaces the full list, so events stop
+  appearing to end and return. From 23 to 30 Dec 2026 the history log recorded such swings, between about 10 and 54
+  events, as ended and new events; those entries are left as they were written. WHO's yearly report on its own
+  surveillance work is no longer listed as an outbreak notice. No threshold changed.
 - relief-0.12 (30 Dec 2026): countries whose only UN plan states its requirement for a whole region are shown as in a
   plan (before, the map said they had none). WFP's national averages that carry a market's name are left out. An
   emergency that began before the ten-year window no longer counts as new in it when it draws a later appeal. A regional

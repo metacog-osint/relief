@@ -127,7 +127,7 @@ details.rest[open] > summary { margin-bottom: 4px; }
 .pub { font-weight: 600; white-space: nowrap; }
 .pub-meta { color: var(--p-meta); } .pub-google { color: var(--p-google); } .pub-openai { color: var(--p-openai); }
 .pub-tiktok { color: var(--p-tiktok); } .pub-eeas { color: var(--p-eeas); }
-.foot { padding: 24px 0; border-top: 1px solid var(--border); margin-top: 24px; }
+.foot { padding-top: 24px; padding-bottom: 24px; border-top: 1px solid var(--border); margin-top: 24px; }
 main a { color: var(--link); text-decoration: none; }
 main a:hover, main a:focus { text-decoration: underline; }
 /* Links inside running text are underlined, so colour is not the only sign (WCAG 1.4.1, axe link-in-text-block). */
@@ -156,6 +156,7 @@ table.matrix td.c5 { background: rgba(var(--cell), 0.85); color: var(--panel); f
 .filters label { font-size: 0.86rem; color: var(--muted); display: flex; gap: 6px; align-items: center; }
 .filters select, .filters input { font: inherit; font-size: 0.88rem; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: 4px; padding: 4px 6px; max-width: 100%; }
 .filters input { width: 220px; }
+.filters input[type="checkbox"] { width: auto; }
 details.op { border-bottom: 1px solid var(--border); padding: 8px 0; }
 details.op:last-child { border-bottom: none; }
 details.op > summary { cursor: pointer; list-style: none; display: grid; grid-template-columns: 92px 70px 1fr; gap: 4px 10px; align-items: baseline; }

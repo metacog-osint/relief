@@ -205,19 +205,23 @@
       var pr = prior ? Object.keys(prior).map(function (c) {
         return prior[c] === 0 ? '<span class="badge badge-warn">' + esc(cname(c)) + ": first</span>" : esc(cname(c) + ": " + prior[c]);
       }).join(" ") : '<span class="muted">–</span>';
-      return '<tr id="' + esc(n.id) + '"><td>' + esc(day(n.published_day)) + "</td><td>" + link(n.url, n.disease) + "</td><td>" + esc(where) + "</td><td>" + pr + "</td><td>" + checked("who") + "</td></tr>";
+      return '<tr id="' + esc(n.id) + '"><td class="nw">' + esc(day(n.published_day)) + "</td><td>" + link(n.url, n.disease) + "</td><td>" + esc(where) + "</td><td>" + pr + "</td><td>" + checked("who") + "</td></tr>";
     }).join("") + "</tbody>";
   }
 
   // ECDC's public health events, type Outbreaks: one row per event, its latest update first. No indicator.
   function ecdcTable() {
+    // What the list covers (tools/relief.py _lane_ecdc): a short read with no full one to keep has active events only.
+    var ex = (S.extra || {}).ecdc || {};
+    if (ex.list === "short") { document.getElementById("ecdc-h").textContent = "Active outbreaks ECDC is following"; }
+    document.getElementById("ecdc-cover").textContent = ex.coverage ? "This list covers " + ex.coverage + "." : "";
     var head = "<thead><tr><th scope='col'>Latest update</th><th scope='col'>Outbreak</th><th scope='col'>Place</th>" +
       "<th scope='col' title='ECDC marks an event Active; others show no status'>Status</th>" +
       "<th scope='col' title='Updates on ECDC&#39;s listing, and the first one read'>Updates</th>" + CHECK_TH + "</tr></thead>";
     document.getElementById("ecdc").innerHTML = head + "<tbody>" + events.map(function (e) {
       var where = (e.countries || []).map(cname).concat(e.regions || []).join(", ") || e.place || "no place stated";
-      var since = e.updates > 1 ? " <span class='muted small'>since " + esc(day(e.first_update_day)) + (e.first_update_complete ? "" : " or before") + "</span>" : "";
-      return '<tr id="' + esc(e.id) + '"><td>' + esc(day(e.latest_update_day)) + "</td><td>" + link(e.url, e.disease) + "</td><td>" + esc(where) +
+      var since = e.updates > 1 ? " <span class='muted small'>since <span class='nw'>" + esc(day(e.first_update_day)) + "</span>" + (e.first_update_complete ? "" : " or before") + "</span>" : "";
+      return '<tr id="' + esc(e.id) + '"><td class="nw">' + esc(day(e.latest_update_day)) + "</td><td>" + link(e.url, e.disease) + "</td><td>" + esc(where) +
         "</td><td>" + esc(e.status || "") + "</td><td>" + esc(num(e.updates)) + since + "</td><td>" + checked("ecdc") + "</td></tr>";
     }).join("") + "</tbody>";
   }
@@ -271,7 +275,7 @@
     var head = "<thead><tr><th scope='col'>Event date</th><th scope='col'>Type</th><th scope='col'>Countries</th><th scope='col' title='GLIDE number: the shared global id for one disaster'>GLIDE</th><th scope='col'>Status</th><th scope='col' title='Measured: Relief&#39;s own count of the reports ReliefWeb posted'>Reports, last 7 days</th>" + CHECK_TH + "</tr></thead>";
     var list = disasters.slice().sort(function (x, y) { return y.reports.reports_last_7_days - x.reports.reports_last_7_days || (y.event_day || "").localeCompare(x.event_day || ""); });
     document.getElementById("rw").innerHTML = head + "<tbody>" + list.map(function (d) {
-      return '<tr id="' + esc(d.id) + '"><td>' + esc(day(d.event_day)) + "</td><td>" + link(d.url, d.hazard || "disaster") + "</td><td>" + esc(where(d.countries)) +
+      return '<tr id="' + esc(d.id) + '"><td class="nw">' + esc(day(d.event_day)) + "</td><td>" + link(d.url, d.hazard || "disaster") + "</td><td>" + esc(where(d.countries)) +
         '</td><td class="small">' + esc(d.glide || "–") + "</td><td>" + esc(d.status) + "</td><td>" + cnt(d.reports) + "</td><td>" + checked("reliefweb") + "</td></tr>";
     }).join("") + "</tbody>";
     var rc = ((S.extra || {}).reliefweb || {}).countries || [];
@@ -380,9 +384,9 @@
   function appealTable() {
     var head = "<thead><tr><th scope='col'>Started</th><th scope='col'>Appeal</th><th scope='col'>Type</th><th scope='col'>Country</th><th scope='col'>Requested</th><th scope='col'>Funded</th><th scope='col' title='People targeted'>People</th><th scope='col'>Ends</th>" + CHECK_TH + "</tr></thead>";
     document.getElementById("appeals").innerHTML = head + "<tbody>" + filtered.map(function (a) {
-      return '<tr id="' + esc(a.id) + '"><td>' + esc(day(a.start_date)) + "</td><td>" + link(a.url, a.name) + ' <span class="muted small">' + esc(a.code) + "</span></td><td>" +
+      return '<tr id="' + esc(a.id) + '"><td class="nw">' + esc(day(a.start_date)) + "</td><td>" + link(a.url, a.name) + ' <span class="muted small">' + esc(a.code) + "</span></td><td>" +
         esc(a.appeal_type) + (a.anticipatory ? ' <span class="badge" title="Made ahead of a forecast or expected hazard, read from IFRC&#39;s appeal type and name">anticipatory</span>' : "") + "</td><td>" + placeCell(a) + "</td><td>" + esc(chf(a.amount_requested_chf)) + "</td><td>" + esc(pct(a.funded_share)) + "</td><td>" +
-        esc(a.people_targeted ? num(a.people_targeted) : "–") + "</td><td>" + esc(day(a.end_date)) + (a.past_end_date ? ' <span class="badge badge-warn" title="IFRC still marks it active">end date passed</span>' : "") + "</td><td>" + checked("ifrc") + "</td></tr>";
+        esc(a.people_targeted ? num(a.people_targeted) : "–") + "</td><td><span class='nw'>" + esc(day(a.end_date)) + "</span>" + (a.past_end_date ? ' <span class="badge badge-warn" title="IFRC still marks it active">end date passed</span>' : "") + "</td><td>" + checked("ifrc") + "</td></tr>";
     }).join("") + "</tbody>";
     document.getElementById("f-count").textContent = filtered.length + " of " + appeals.length;
   }
@@ -392,7 +396,7 @@
     document.getElementById("lanes").innerHTML = "<ul class='small'>" + Object.keys(S.lanes).map(function (k) {
       var l = S.lanes[k];
       var st = l.status === "ok" ? "read " + when(l.fetched_at) + ", " + num(l.items) + " items" :
-        l.status === "failed" ? "<strong>not read</strong> on the last run (" + esc(l.error) + ")" + (l.from_previous ? "; showing the last good copy from " + esc(when(l.fetched_at)) : "; nothing to show") : esc(l.status);
+        l.status === "failed" ? "<strong>not read</strong> on the last run (" + esc(l.error_text || "the source could not be read") + ")" + (l.from_previous ? "; showing the last good copy from " + esc(when(l.fetched_at)) : "; nothing to show") : esc(l.status);
       return "<li>" + esc(label[k] || k) + ": " + st + "</li>";
     }).join("") + "</ul>";
   }

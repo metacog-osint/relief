@@ -131,11 +131,61 @@ def build(entries: list[dict], today: date, complete: bool) -> tuple[list[dict],
     cutoff = (today - timedelta(days=PUBLISH_DAYS)).isoformat()
     recs = [record(u, complete) for u in by.values()]
     out = [r for r in recs if r["latest_update_day"] >= cutoff]
-    out.sort(key=lambda r: (r["latest_update_day"], r["key"]), reverse=True)
-    parsed = [r for r in out if r["place"]]
-    extra = {"entries_read": len(entries), "events_read": len(recs), "published": len(out),
+    out.sort(key=_newest, reverse=True)
+    extra = {"entries_read": len(entries), "events_read": len(recs),
              "oldest_read": min((e["update_day"] for e in entries), default=None), "read_complete": complete,
-             "active": sum(1 for r in out if r["status"] == "Active"),
-             "places_parsed": sum(1 for r in parsed if r["place_parsed"]), "places_stated": len(parsed),
-             "unread_places": [r["place"] for r in parsed if not r["place_parsed"]]}
+             **_counts(out)}
     return out, extra
+
+
+def _newest(r: dict) -> tuple[str, str]:
+    return r["latest_update_day"], r["key"]
+
+
+def _counts(out: list[dict]) -> dict:
+    parsed = [r for r in out if r["place"]]
+    return {"published": len(out), "active": sum(1 for r in out if r["status"] == "Active"),
+            "places_parsed": sum(1 for r in parsed if r["place_parsed"]), "places_stated": len(parsed),
+            "unread_places": [r["place"] for r in parsed if not r["place_parsed"]]}
+
+
+def overlay(kept: list[dict], entries: list[dict], today: date) -> tuple[list[dict], dict]:
+    """(records, counts): the events of the last full read, with the newer updates of a short read laid over them.
+
+    A short read lists active events only, so an event missing from it has not ended. An event keeps its status from
+    the last full read until a newer update of it is read, and leaves when its latest update passes PUBLISH_DAYS."""
+    by: dict[str, list[dict]] = {}
+    for e in entries:
+        by.setdefault(e["event_id"], []).append(e)
+    out = {r["event_id"]: r for r in kept}
+    for event_id, updates in by.items():
+        old = out.get(event_id)
+        new = [u for u in updates if old is None or u["update_day"] > old["latest_update_day"]]
+        if not new:
+            continue
+        r = record(new, False)
+        if old:
+            r.update(first_update_day=old["first_update_day"], first_update_complete=old["first_update_complete"],
+                     updates=old["updates"] + r["updates"])
+        out[event_id] = r
+    cutoff = (today - timedelta(days=PUBLISH_DAYS)).isoformat()
+    recs = sorted((r for r in out.values() if r["latest_update_day"] >= cutoff), key=_newest, reverse=True)
+    return recs, _counts(recs)
+
+
+def _day(d: str | None) -> str:
+    if not d:
+        return "an unknown date"
+    x = date.fromisoformat(d[:10])
+    return f"{x.day} {x:%b %Y}"
+
+
+def coverage(extra: dict) -> str:
+    """What the published list covers, in words, for the page and the feed's health record."""
+    if extra.get("list") == "full":
+        return "every outbreak ECDC has updated in the last 12 months"
+    short = f"active events only, back to {_day(extra.get('oldest_read'))}"
+    if extra.get("list") == "kept":
+        return (f"the full 12-month list as read on {_day(extra.get('full_read_at'))}, with newer updates from a "
+                f"shorter reading ({short})")
+    return short
