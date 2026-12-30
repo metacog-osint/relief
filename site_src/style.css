@@ -90,6 +90,8 @@ body {
 .mp-sw { display: inline-block; width: 14px; height: 14px; border-radius: 3px; border: 1px solid var(--border); background: var(--mp-none); }
 .mp-sw.mp-f1 { background: var(--mp-1); } .mp-sw.mp-f2 { background: var(--mp-2); }
 .mp-sw.mp-f3 { background: var(--mp-3); } .mp-sw.mp-f4 { background: var(--mp-4); }
+.mp-sw.mp-fr { background: repeating-linear-gradient(45deg, var(--mp-none) 0 3px, var(--mp-2) 3px 5px); }
+.mp-hatch-bg { fill: var(--mp-none); } .mp-hatch-line { fill: var(--mp-2); }
 .mp-key-dot { display: inline-block; width: 10px; height: 10px; margin: 0 3px; border-radius: 50%; background: var(--mp-dot); }
 .mp-key-ring { outline: 1.5px solid var(--mp-dot); outline-offset: 2px; }
 .mp-scroll { overflow-x: auto; }

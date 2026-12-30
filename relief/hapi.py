@@ -17,8 +17,13 @@ Published: one record per plan per country for the current year (FTS's "Not spec
 plan, are left out), with last year's plan of the same type for that country, and, on the country's own plan, the
 intersectoral people in need and targeted against last year's.
 
-Most plans run to 31 December and the next year's reach FTS one at a time, so a plan stays for KEEP_DAYS after its
-period ends, or until FTS lists the plan that follows it for the new year with a required amount (`follows`). Such a
+A country in a regional plan often has funding reported but no required amount of its own: FTS states the requirement
+once, for the region, and HAPI returns no row for the region. Such a plan has no record here, because its funded share
+cannot be computed. It is listed in `extra.without_amount` with the funding reported for the country, so that the page
+does not say the country has no plan. The sum of the records' requirements leaves the regional amounts out.
+
+A plan belongs to the year its period starts in. Most plans run to 31 December and the next year's reach FTS one at a
+time, so a plan stays for KEEP_DAYS after its period ends, or until FTS lists the plan that follows it for the new year with a required amount (`follows`). Such a
 record is marked `carried` and keeps its own year.
 """
 from __future__ import annotations
@@ -142,9 +147,9 @@ def build(funding: list[dict], needs: list[dict], resources: list[dict], licence
                 "licence": OPEN_LICENCES.get(lic or "")}
 
     year = today.year
-    held = {"licence": 0, "no_country": 0, "not_specified": 0, "no_requirement": 0}
+    held = {"licence": 0, "no_country": 0, "not_specified": 0, "no_requirement": 0, "ended": 0}
     by_year: dict[int, list[dict]] = {}
-    unpriced: list[dict] = []      # listed for this year, with no required amount yet
+    unpriced: dict[int, list[dict]] = {}      # listed with no required amount for the country (or none yet)
     for f in funding:
         code = f.get("appeal_code")
         if not code or code == NOT_SPECIFIED:
@@ -156,8 +161,7 @@ def build(funding: list[dict], needs: list[dict], resources: list[dict], licence
             continue
         if not f.get("requirements_usd"):
             held["no_requirement"] += 1
-            if _year(f.get("reference_period_start")) == year:
-                unpriced.append({**f, "_cc": cc})
+            unpriced.setdefault(_year(f.get("reference_period_start")), []).append({**f, "_cc": cc})
             continue
         m = meta(f.get("resource_hdx_id"))
         if not m["licence"]:
@@ -181,6 +185,13 @@ def build(funding: list[dict], needs: list[dict], resources: list[dict], licence
     carried = [p for p in by_year.get(year - 1, [])
                if (_day(p.get("reference_period_end")) or "") >= kept_from
                and not any(follows(new, p) for new in by_year.get(year, []))]
+    # Began last year and ended this year, more than KEEP_DAYS ago.
+    held["ended"] = sum(1 for p in by_year.get(year - 1, [])
+                        if f"{year}-01-01" <= (_day(p.get("reference_period_end")) or "") < kept_from)
+    listed = by_year.get(year, []) + unpriced.get(year, [])
+    without = unpriced.get(year, []) + [p for p in unpriced.get(year - 1, [])
+                                        if (_day(p.get("reference_period_end")) or "") >= kept_from
+                                        and not any(follows(new, p) for new in listed)]
     cur += carried
     # The plan that carries the country's needs: its own response plan first, then a flash appeal, never a
     # regional plan (those are a country's share of a neighbour's crisis).
@@ -212,7 +223,7 @@ def build(funding: list[dict], needs: list[dict], resources: list[dict], licence
         }
         if plan_year < year:
             rec["carried"] = True
-            if any(follows(new, p) for new in unpriced):
+            if any(follows(new, p) for new in unpriced.get(year, [])):
                 rec["successor_listed"] = True
         if carrier.get(cc) == p["appeal_code"] and (cc, plan_year) in nd:
             now_n, before = nd[(cc, plan_year)], nd.get((cc, plan_year - 1)) or {}
@@ -228,7 +239,14 @@ def build(funding: list[dict], needs: list[dict], resources: list[dict], licence
                 held["licence"] += 1
         out.append(rec)
     out.sort(key=lambda r: (-r["requirements_usd"], r["key"]))
-    extra = {"year": year, "published": len(out), "carried": len(carried), "plans": len({r["appeal_code"] for r in out}),
+    without_amount = sorted(
+        ({"country": p["_cc"], "appeal_code": p["appeal_code"], "appeal_name": (p.get("appeal_name") or "").strip(),
+          "appeal_type": p.get("appeal_type") or "Other", "year": _year(p.get("reference_period_start")),
+          "funding_usd": round(p.get("funding_usd") or 0)}
+         for p in without if meta(p.get("resource_hdx_id"))["licence"]),
+        key=lambda p: (p["country"], p["appeal_code"]))
+    extra = {"without_amount": without_amount, "year": year, "published": len(out), "carried": len(carried),
+             "plans": len({r["appeal_code"] for r in out}),
              "countries": len({r["country"] for r in out}), "with_needs": sum(1 for r in out if r["needs"]),
              "requirements_usd": sum(r["requirements_usd"] for r in out),
              "funding_usd": sum(r["funding_usd"] for r in out), "left_out": held,

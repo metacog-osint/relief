@@ -3,6 +3,7 @@
    already projected to SVG path data at build time) with no map library and no outside request.
 
    ReliefMap.draw(box, world, data) where data = { names: {cc: name}, plans: {cc: {req, fund, n}},
+   unpriced: {cc: [{name, fund}]} (plans that state no required amount for the country alone),
    notices: {cc: {n, first, day, disease}}, usd: fn, day: fn }.
    No HTML strings: every label goes in through textContent. Positions and sizes are set through the CSSOM and
    SVG attributes, which a Content-Security-Policy of style-src 'self' allows. */
@@ -32,15 +33,24 @@
   }
   function share(p) { return p && p.req > 0 ? p.fund / p.req : null; }
 
+  // The shade of a country: "0" to "4" for its plans' funded share, "r" (hatched) when its only plans state no
+  // required amount for it alone, "" when it has no plan.
+  function shade(cc, data) {
+    return data.plans[cc] ? String(bin(share(data.plans[cc]))) : (data.unpriced || {})[cc] ? "r" : "";
+  }
+
   function lines(cc, data) {
-    var p = data.plans[cc], w = data.notices[cc], out = [];
+    var p = data.plans[cc], w = data.notices[cc], u = (data.unpriced || {})[cc] || [], out = [];
     if (p) {
       var s = share(p);
       out.push([s === null ? "–" : Math.round(s * 100) + "% funded",
         "of " + data.usd(p.req) + " required by " + (p.n === 1 ? "its UN-coordinated plan" : p.n + " UN-coordinated plans") + (data.mixed ? "" : " this year")]);
-    } else {
+    } else if (!u.length) {
       out.push(data.mixed ? ["No UN-coordinated plan", "current or listed for this year"] : ["No UN-coordinated plan", "this year"]);
     }
+    u.forEach(function (x) {
+      out.push([data.usd(x.fund) + " funded", "for this country under " + x.name + ", which states no required amount for it alone"]);
+    });
     if (w) {
       out.push([w.n + (w.n === 1 ? " WHO notice" : " WHO notices"), "in the last 12 months; latest " + data.day(w.day) + ", " + w.disease]);
       if (w.first) { out.push(["First in two years", "one of them was WHO's first notice naming the country in two years"]); }
@@ -53,14 +63,21 @@
     var vb = world.viewbox;
     var root = svg("svg", { viewBox: "0 0 " + vb[0] + " " + vb[1], role: "img", "aria-labelledby": "map-h map-sum" }, "mp-svg");
     var land = svg("g", {}, "mp-land"), pins = svg("g", {}, "mp-pins"), dots = svg("g", {}, "mp-dots");
+    // Hatching, not a fifth shade: the share is unknown. The fill is set through the CSSOM so that url(#) means this page.
+    var defs = svg("defs", {}), hatch = svg("pattern", { id: "mp-hatch", width: 4, height: 4, patternUnits: "userSpaceOnUse", patternTransform: "rotate(45)" });
+    hatch.appendChild(svg("rect", { width: 4, height: 4 }, "mp-hatch-bg"));
+    hatch.appendChild(svg("rect", { width: 1.4, height: 4 }, "mp-hatch-line"));
+    defs.appendChild(hatch);
+    root.appendChild(defs);
+    function paint(el, s) { if (s === "r") { el.style.fill = "url(#mp-hatch)"; } return el; }
     var sized = [];   // [circle, radius in screen pixels]
     var at = {};
     world.countries.forEach(function (c) {
       at[c.cc] = c.at;
-      var p = data.plans[c.cc], b = bin(share(p));
-      var known = p || data.notices[c.cc];
-      var path = svg("path", { d: c.d, "data-cc": c.cc }, "mp-c" + (p ? " mp-f" + b : "") + (known ? " mp-has" : ""));
-      land.appendChild(path);
+      var s = shade(c.cc, data);
+      var known = s || data.notices[c.cc];
+      var path = svg("path", { d: c.d, "data-cc": c.cc }, "mp-c" + (s ? " mp-f" + s : "") + (known ? " mp-has" : ""));
+      land.appendChild(paint(path, s));
     });
     root.appendChild(land);
     root.appendChild(pins);
@@ -76,7 +93,8 @@
       var cc = path.getAttribute("data-cc"), bb;
       try { bb = path.getBBox(); } catch (e) { return; }
       if (bb.width * bb.height >= SMALL) { return; }
-      var pin = svg("circle", { cx: at[cc][0], cy: at[cc][1], "data-cc": cc }, "mp-pin mp-f" + bin(share(data.plans[cc])));
+      var s = shade(cc, data);
+      var pin = paint(svg("circle", { cx: at[cc][0], cy: at[cc][1], "data-cc": cc }, "mp-pin mp-f" + s), s);
       pins.appendChild(pin);
       sized.push([pin, PIN_PX]);
     });
@@ -146,7 +164,7 @@
     }
     function over(ev) {
       var t = ev.target, cc = t && t.getAttribute ? t.getAttribute("data-cc") : null;
-      if (cc && (data.plans[cc] || data.notices[cc])) { show(cc, ev); } else { hide(); }
+      if (cc && (shade(cc, data) || data.notices[cc])) { show(cc, ev); } else { hide(); }
     }
     root.addEventListener("pointermove", over);
     root.addEventListener("click", over);
@@ -155,5 +173,5 @@
     document.addEventListener("click", function (ev) { if (!root.contains(ev.target)) { hide(); } });
   }
 
-  window.ReliefMap = { draw: draw, bin: bin };
+  window.ReliefMap = { draw: draw, bin: bin, shade: shade, lines: lines };
 })();

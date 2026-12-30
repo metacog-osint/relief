@@ -67,11 +67,13 @@ class IfrcReplies(unittest.TestCase):
 
     def test_appeals_with_no_usable_country_are_left_out_and_counted(self):
         odd = ODD["ifrc_appeals"]
-        self.assertIsNone(ifrc.record(odd["no_country"]))
-        self.assertIsNone(ifrc.record(dict(odd["three_letter_country"], code="MDRS9002")))
+        self.assertIsNone(ifrc.record(dict(odd["no_country"], code="MDRZZ901")))
+        # a regional appeal with no country is kept, with none
+        self.assertIsNone(ifrc.record(dict(odd["three_letter_country"], code="MDRS9002"))["country"])
         # GO's country is unusable, but the code names Kenya: placed by its code, GO's own country kept as none
         k = ifrc.record(odd["three_letter_country"])
         self.assertEqual((k["country"], k["country_from_code"], k["recorded_country"]), ("KE", True, None))
+        odd = {**odd, "no_country": dict(odd["no_country"], code="MDRZZ901")}
         recs, extra = ifrc.build(list(odd.values()), [], date(2026, 11, 16))
         self.assertEqual((extra["no_country"], extra["placed_by_code"]), (1, 1))
         self.assertEqual(extra["published"] + extra["no_country"], len(odd))
@@ -231,7 +233,7 @@ class HapiReplies(unittest.TestCase):
                 {**good, "resource_hdx_id": "r-closed"}, {**good, "resource_hdx_id": "r-unknown"}]
         recs, extra = hapi.build(rows, [], res, lic, date(2026, 11, 16))
         self.assertEqual(len(recs), 1)
-        self.assertEqual(extra["left_out"], {"licence": 2, "no_country": 1, "not_specified": 2, "no_requirement": 1})
+        self.assertEqual(extra["left_out"], {"licence": 2, "no_country": 1, "not_specified": 2, "no_requirement": 1, "ended": 0})
         self.assertEqual(sum(extra["left_out"].values()) + len(recs), extra["funding_rows_read"])
         self.assertEqual((recs[0]["funded_share"], recs[0]["country"]), (0.25, "SD"))
 

@@ -90,8 +90,8 @@
     }
     if (!a.regional) { return esc(cname(a.country)); }
     var ccs = places(a).map(cname);
-    return esc("Multi-country: " + (ccs.length ? ccs.join(", ") : "no country listed")) +
-      ' <span class="muted small">' + esc("recorded under " + cname(a.country)) + "</span>";
+    return esc(ccs.length || a.country ? "Multi-country: " + (ccs.join(", ") || "no country listed") : "No country listed") +
+      ' <span class="muted small">' + esc("recorded under " + (a.country ? cname(a.country) : a.country_name_ifrc || "no country")) + "</span>";
   }
 
   function tiles() {
@@ -110,7 +110,8 @@
       ["IFRC appeals started in the last 90 days", num(recent)],
       ["Funded, of " + chfShort(req) + " asked in current Emergency Appeals", pct(req ? fund / req : null)],
       ["WHO notices, last 12 months", num(notices.length)],
-      ["Funded, of " + usd(pr) + " required by " + (mixedYears() ? "each country's latest UN-coordinated plans" : "UN-coordinated plans this year"), pct(pr ? pf / pr : null)],
+      ["Funded, of " + usd(pr) + " required by " + (mixedYears() ? "each country's latest UN-coordinated plans" : "UN-coordinated plans this year"), pct(pr ? pf / pr : null),
+        "Leaves out what regional plans require for a whole region without naming a country's share"],
       ["Disasters ReliefWeb tracks now", num(disasters.length)]
     ].map(function (t) {
       return '<div class="tile"><span class="k">' + esc(t[0]) + '</span><span class="v">' + esc(t[1]) + "</span>" +
@@ -224,6 +225,9 @@
   // In January a plan for the year before stays until its successor is listed (relief/hapi.py), so a sum can hold both.
   function mixedYears() { return plans.some(function (p) { return p.carried; }); }
 
+  // Plans FTS lists for a country with no required amount for that country alone (relief/hapi.py `without_amount`).
+  function unpriced() { return ((S.extra || {}).hapi || {}).without_amount || []; }
+
   function planTable() {
     var head = "<thead><tr><th scope='col'>Country</th><th scope='col'>Plan</th><th scope='col'>Required</th><th scope='col'>Funded</th><th scope='col'>Last year's plan funded</th><th scope='col'>People in need</th><th scope='col'>Change on last year's plan</th>" + CHECK_TH + "</tr></thead>";
     document.getElementById("plans").innerHTML = plans.length ? head + "<tbody>" + plans.map(function (p) {
@@ -236,11 +240,17 @@
         "</td><td>" + esc(pp ? pct(pp.funded_share) : "–") + "</td><td>" + esc(n && n.people_in_need !== null ? num(n.people_in_need) : "–") + "</td><td>" +
         (ch === null ? '<span class="muted">–</span>' : (hit ? '<span class="badge badge-warn">unusual, ' : "<span>") + esc(change(ch)) + "</span>") + "</td><td>" + checked("hapi") + "</td></tr>";
     }).join("") + "</tbody>" : "<tbody><tr><td class='muted'>No plan read yet.</td></tr></tbody>";
+    var by = {};
+    unpriced().forEach(function (p) { (by[p.country] = by[p.country] || []).push((p.appeal_name || p.appeal_code) + ", " + usd(p.funding_usd) + " funded"); });
+    var names = Object.keys(by).sort(function (x, y) { return cname(x) < cname(y) ? -1 : 1; });
+    document.getElementById("plan-unpriced").textContent = names.length ?
+      "Not shown above: " + plural(names.length, "country is", "countries are") + " in a plan that states no required amount for the country alone, so no funded share can be given. " +
+      names.map(function (c) { return cname(c) + " (" + by[c].join("; ") + ")"; }).join("; ") + "." : "";
     // RL-ASM-1's test: UN plans where the IFRC has no current appeal.
     var ifrcCountries = {};
     appeals.forEach(function (a) { if (!a.past_end_date) { places(a).forEach(function (c) { ifrcCountries[c] = true; }); } });
     var gap = {};
-    plans.forEach(function (p) { if (!ifrcCountries[p.country]) { gap[p.country] = true; } });
+    plans.concat(unpriced()).forEach(function (p) { if (!ifrcCountries[p.country]) { gap[p.country] = true; } });
     var g = Object.keys(gap).map(cname).sort();
     document.getElementById("plan-gap").textContent = g.length ?
       "Countries with a UN-coordinated plan" + (mixedYears() ? "" : " this year") + " and no current IFRC appeal (" + g.length + "): " + g.join(", ") + "." : "";
@@ -324,7 +334,8 @@
   // over its plans, and the WHO notices naming it. Drawn once the outlines (data/world.json) have loaded.
   var WORLD = null;
   function mapData() {
-    var p = {}, w = {};
+    var p = {}, w = {}, u = {};
+    unpriced().forEach(function (x) { (u[x.country] = u[x.country] || []).push({ name: x.appeal_name || x.appeal_code, fund: x.funding_usd }); });
     plans.forEach(function (x) {
       var c = p[x.country] || (p[x.country] = { req: 0, fund: 0, n: 0 });
       c.req += x.requirements_usd || 0; c.fund += x.funding_usd || 0; c.n += 1;
@@ -337,13 +348,13 @@
         if (String(n.published_day) > c.day) { c.day = String(n.published_day); c.disease = n.disease; }
       });
     });
-    return { names: NAMES, plans: p, notices: w, usd: usd, day: day, mixed: mixedYears() };
+    return { names: NAMES, plans: p, unpriced: u, notices: w, usd: usd, day: day, mixed: mixedYears() };
   }
   function drawMap() {
     if (!WORLD || !window.ReliefMap) { return; }
     var d = mapData(), on = {};
     WORLD.countries.forEach(function (c) { on[c.cc] = true; });
-    var off = Object.keys(d.plans).concat(Object.keys(d.notices)).filter(function (cc, i, a) { return !on[cc] && a.indexOf(cc) === i; });
+    var off = Object.keys(d.plans).concat(Object.keys(d.unpriced), Object.keys(d.notices)).filter(function (cc, i, a) { return !on[cc] && a.indexOf(cc) === i; });
     var noPlace = notices.filter(function (n) { return !(n.countries || []).length; }).length;
     document.getElementById("map-card").hidden = false;
     window.ReliefMap.draw(document.getElementById("map"), WORLD, d);

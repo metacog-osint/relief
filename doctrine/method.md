@@ -1,4 +1,4 @@
-# Method: Relief, relief-0.11
+# Method: Relief, relief-0.12
 
 ## What it measures
 Seven publishers' own records, read each run from their public APIs, HDX and ECDC's listing page (three of them with a key):
@@ -15,7 +15,8 @@ Seven publishers' own records, read each run from their public APIs, HDX and ECD
   item is placed in the countries GO's emergency record lists (read each run from GO's emergency record, one
   read per regional appeal), with the office GO names. When one of those reads fails, the other appeals are still
   published from this run: that appeal keeps the countries last read for its emergency, or, with none read
-  before, is published with no country and says the emergency record could not be read.
+  before, is published with no country and says the emergency record could not be read. GO files a few regional
+  appeals under a region ("Africa Region") and not under a country; those are published with that region named.
 
   **Country from the code.** GO's country field is now and then wrong or empty on a country appeal: MDRMG024,
   "Madagascar - Floods sEAP", is recorded under Mauritius, and a few appeals sit under GO's placeholder "IFRC",
@@ -41,7 +42,11 @@ Seven publishers' own records, read each run from their public APIs, HDX and ECD
 - **UN-coordinated plans** (OCHA's Financial Tracking Service, through the HDX Humanitarian API). Each plan or
   appeal for each country this year (response plans, flash appeals, regional plans): what it requires and the
   funding reported against it, in US dollars, with last year's plan of the same type for that country. FTS's "Not
-  specified" rows (money outside any plan) are counted, not published. On the country's own plan (its response plan,
+  specified" rows (money outside any plan) are counted, not published. FTS states what some regional plans require
+  once, for the whole region, and only the funding for each country in them. Such a country has no plan item for that
+  plan, because its funded share cannot be computed. The page names it with the funding reported, hatches it on the
+  map when it has no other plan, and says that the total required leaves the regional amounts out
+  (`extra.hapi.without_amount`). A plan belongs to the year its period starts in. On the country's own plan (its response plan,
   else a flash appeal, never a regional plan), the intersectoral people in need and targeted from OCHA's
   Humanitarian Programme Cycle, against last year's plan. Most plans run to 31 December and FTS lists the next
   year's one at a time, so a plan stays for 90 days after its period ends, or until FTS lists the plan that
@@ -74,7 +79,8 @@ meets one of RL-IND-1 to RL-IND-6 below: unusual for that place against its own 
   against that country's own average per 90 days over the ten years before the window (`place_context`). One
   emergency often draws several appeals (a DREF allocation, then an Emergency Appeal; an "imminent" allocation,
   then an Early Action Protocol), and GO ties them to one emergency record, so an emergency counts once, at the
-  start of its first appeal in that country; an appeal GO ties to no emergency counts as its own. The plain
+  start of its first appeal in that country; an appeal GO ties to no emergency counts as its own. An emergency whose
+  first appeal is older than the ten years does not count, even when a later appeal falls inside them. The plain
   number of appeals is published beside it, with how many of the window's emergencies have only anticipatory
   allocations so far. The window's own emergencies never count toward the baseline, and regional and global
   appeals count toward no country's. They have no `place_context`, so RL-IND-1 does not apply to them. The
@@ -100,7 +106,9 @@ meets one of RL-IND-1 to RL-IND-6 below: unusual for that place against its own 
 - **Food prices.** A series is one food in one unit and currency (WFP's commodity code, unit and currency), Retail.
   For each series priced in both of two consecutive months, the national price is the median across the markets
   priced in both months, so a market that joins or leaves does not move it, and the change is this month's national
-  price over last month's, minus one. WFP's national-average rows are left out. A country's change is the median of
+  price over last month's, minus one. WFP's national-average rows are left out, including those WFP names as
+  a market ("Ankara (national average)"), so a country for which WFP has only a national average has no item (Turkey
+  and Egypt in Dec 2026). `food_prices.markets` is the most markets behind any one of the country's series. A country's change is the median of
   its series' changes, from at least 3 series, in its own latest pair of months: WFP's figures arrive at different
   times country by country (in Dec 2026, 11 countries had November figures and 25 had October as their latest).
   **RL-IND-5** (set 23 Dec 2026, HDX Signals' rule for WFP market prices): a change from 10% to 25% is level high,
@@ -127,8 +135,9 @@ meets one of RL-IND-1 to RL-IND-6 below: unusual for that place against its own 
 - FTS counts the funding reported to it against a plan. Money given outside the plan, or not reported, is not
   counted, so a low funded share can understate what reached a response (RL-ASM-5).
 - The map shades a country by the funding reported against every current plan FTS lists for it, summed, over
-  what those plans require; a regional plan counts in each country it covers. A country with no shading has no
-  current UN-coordinated plan, which is not the same as no need. Its dots mark the countries WHO's notices named
+  what those plans require; a regional plan counts in each country it gives an amount for. A hatched country is only in
+  plans that state no required amount for it alone. A country with neither shade nor hatching has no current
+  UN-coordinated plan, which is not the same as no need. Its dots mark the countries WHO's notices named
   in the last 12 months; a notice that names no single country is not on the map.
 - A count of ReliefWeb reports measures reporting attention by ReliefWeb's content partners, not need or severity
   (RL-ASM-6). Reports with no single main country (ReliefWeb's "World") are counted apart.
@@ -212,6 +221,10 @@ map; UNHCR refugee figures and the INFORM Risk index (both open licences, in HAP
 forbid redistribution).
 
 ## Change log
+- relief-0.12 (30 Dec 2026): countries whose only UN plan states its requirement for a whole region are shown as in a
+  plan (before, the map said they had none). WFP's national averages that carry a market's name are left out. An
+  emergency that began before the ten-year window no longer counts as new in it when it draws a later appeal. A regional
+  appeal that GO files under a region is published. No threshold changed.
 - relief-0.11 (29 Dec 2026): a plan from the year before gives way only to the plan that follows it: a country's new
   response plan replaces its flash appeal too, and a regional or flash plan is matched by name or code
   (`plan.successor_listed` marks one whose follower has no amount yet).
